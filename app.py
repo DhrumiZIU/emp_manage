@@ -169,7 +169,13 @@ def task_history():
     except Exception:
         pass
     current_user_name = session.get("display_name") or session.get("team_name") or session.get("username", "")
+    # A task belongs to the single project it was created in (tasks.project_id)
+    try:
+        project_names = {p["id"]: p["name"] for p in db_backup.get_projects()}
+    except Exception:
+        project_names = {}
     return render_template("task_history.html", tasks=all_tasks,
+                           project_names=project_names,
                            is_manager=auth.is_manager(),
                            member_projects=member_projects,
                            current_user_name=current_user_name)

@@ -34,16 +34,20 @@
 .hb-blocked   { background: #fee2e2; color: #b91c1c; }
 .hb-notstart  { background: #f1f5f9; color: #64748b; }
 .hb-high      { background: #fee2e2; color: #b91c1c; }
-.hb-medium    { background: #fef9c3; color: #a16207; }
+.hb-medium    { background: #fef3c7; color: #92400e; }
 .hb-low       { background: #dcfce7; color: #15803d; }
 
 .hist-proj-pill {
   display: inline-flex; align-items: center; gap: 3px;
   padding: 2px 8px; border-radius: 20px;
-  background: #ede9fe; color: #7c3aed;
+  background: #ede9fe; color: #6d28d9;
   font-size: 11px; font-weight: 600; white-space: nowrap;
 }
-.hist-proj-none { font-size: 11px; color: var(--text4); }
+.hist-proj-none { display: inline-flex; font-size: 11px; color: var(--text4); padding: 2px 9px; border: 1px dashed var(--border2); border-radius: 20px; }
+/* project tags: one fixed violet (not used by any status/priority) */
+.hist-proj-pill { font-weight: 600; letter-spacing: .01em; }
+.history-filter-bar input { flex: 1; min-width: 240px; max-width: 420px; }
+.history-filter-bar select { width: auto; min-width: 160px; cursor: pointer; }
 
 .empty-hist { text-align: center; padding: 60px 20px; color: var(--text3); font-size: 14px; }
 </style>
@@ -59,6 +63,11 @@
     {% endif %}{% endfor %}
   </select>
   {% endif %}
+  <select id="hist-project-filter" onchange="filterHist()">
+    <option value="">All Projects</option>
+    {% for pid, pn in project_names.items() %}<option value="{{ pn|lower }}">{{ pn }}</option>{% endfor %}
+    <option value="__none__">No project</option>
+  </select>
   <select id="hist-status-filter" onchange="filterHist()">
     <option value="">All Statuses</option>
     <option value="done">Done</option>
@@ -87,9 +96,10 @@
     </thead>
     <tbody>
       {% for t in tasks %}
-      {% set projs = member_projects.get(t.team_member, []) %}
+      {% set pname = project_names.get(t.project_id) %}
+      {% set projs = [pname] if pname else [] %}
       {% set can_edit = is_manager or t.team_member == current_user_name %}
-      <tr class="hist-clickable" onclick="openHistTask({{ t | tojson | forceescape }}, {{ projs | tojson | forceescape }}, {{ 'true' if can_edit else 'false' }})" title="Click to view full task">
+      <tr class="hist-clickable" data-project="{{ pname or '' }}" onclick="openHistTask({{ t | tojson | forceescape }}, {{ projs | tojson | forceescape }}, {{ 'true' if can_edit else 'false' }})" title="Click to view full task">
         <td style="white-space:nowrap;color:#64748b;font-size:12px">
           {{ t.date.strftime('%b %d, %Y') if t.date else '—' }}
         </td>
@@ -101,15 +111,13 @@
           {% if t.done_looks_like %}<div style="font-size:11.5px;color:#94a3b8;margin-top:3px">{{ t.done_looks_like }}</div>{% endif %}
         </td>
         <td>
-          {% if projs %}
-            {% for proj in projs %}
+          {% if pname %}
             <span class="hist-proj-pill">
-              <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="2" y="3" width="20" height="14" rx="2"/></svg>
-              {{ proj }}
-            </span>{% if not loop.last %} {% endif %}
-            {% endfor %}
+              <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+              {{ pname }}
+            </span>
           {% else %}
-            <span class="hist-proj-none">—</span>
+            <span class="hist-proj-none">No project</span>
           {% endif %}
         </td>
         <td>
@@ -238,18 +246,18 @@
     var statusEl = document.getElementById('td-status');
     statusEl.textContent = task.status || '';
     var s = (task.status || '').toLowerCase().replace(/\s+/g,'-');
-    if (s === 'done' || s === 'completed') statusEl.style.cssText = 'background:#f0fdf4;color:#166534;border:1px solid #86efac;display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:20px;width:fit-content;';
-    else if (s === 'in-progress') statusEl.style.cssText = 'background:#eff6ff;color:#1d4ed8;border:1px solid #93c5fd;display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:20px;width:fit-content;';
-    else if (s === 'blocked') statusEl.style.cssText = 'background:#fef2f2;color:#b91c1c;border:1px solid #fca5a5;display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:20px;width:fit-content;';
-    else statusEl.style.cssText = 'background:#f8fafc;color:#475569;border:1px solid #cbd5e1;display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:20px;width:fit-content;';
+    if (s === 'done' || s === 'completed') statusEl.style.cssText = 'background:#dcfce7;color:#15803d;border:1px solid #86efac;display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:20px;width:fit-content;';
+    else if (s === 'in-progress') statusEl.style.cssText = 'background:#dbeafe;color:#1d4ed8;border:1px solid #93c5fd;display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:20px;width:fit-content;';
+    else if (s === 'blocked') statusEl.style.cssText = 'background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:20px;width:fit-content;';
+    else statusEl.style.cssText = 'background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:20px;width:fit-content;';
 
     // Priority pill color
     var priEl = document.getElementById('td-priority');
     priEl.textContent = task.priority || '';
     var p = (task.priority || '').toLowerCase();
-    if (p === 'high') priEl.style.cssText = 'background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:20px;width:fit-content;';
-    else if (p === 'low') priEl.style.cssText = 'background:#f0fdf4;color:#166534;border:1px solid #bbf7d0;display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:20px;width:fit-content;';
-    else priEl.style.cssText = 'background:#fef9c3;color:#854d0e;border:1px solid #fde68a;display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:20px;width:fit-content;';
+    if (p === 'high') priEl.style.cssText = 'background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:20px;width:fit-content;';
+    else if (p === 'low') priEl.style.cssText = 'background:#dcfce7;color:#15803d;border:1px solid #86efac;display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:20px;width:fit-content;';
+    else priEl.style.cssText = 'background:#fef3c7;color:#92400e;border:1px solid #fde68a;display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:20px;width:fit-content;';
 
     // Date — parse robustly (handles ISO and HTTP date formats from Flask)
     var dateVal = task.date ? String(task.date) : '';
@@ -312,6 +320,7 @@ function filterHist() {
   var memberEl = document.getElementById('hist-member-filter');
   var memberQ = memberEl ? memberEl.value.toLowerCase() : '';
   var statusQ = (document.getElementById('hist-status-filter').value || '').toLowerCase();
+  var projQ = (document.getElementById('hist-project-filter').value || '').toLowerCase();
   var rows = document.querySelectorAll('#hist-table tbody tr');
   var count = 0;
   rows.forEach(function(r) {
@@ -319,7 +328,9 @@ function filterHist() {
     var matchQ = !q || text.includes(q);
     var matchM = !memberQ || text.includes(memberQ);
     var matchS = !statusQ || text.includes(statusQ);
-    var show = matchQ && matchM && matchS;
+    var rp = (r.getAttribute('data-project') || '').toLowerCase();
+    var matchP = !projQ || (projQ === '__none__' ? rp === '' : rp === projQ);
+    var show = matchQ && matchM && matchS && matchP;
     r.style.display = show ? '' : 'none';
     if (show) count++;
   });

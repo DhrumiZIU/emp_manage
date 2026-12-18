@@ -207,6 +207,15 @@ def register(app):
                       session.get("username", "")).strip()
         if not member or not task_text:
             return jsonify({"ok": False, "error": "member and task required"}), 400
+        project_id = None
+        raw_pid = str(data.get("project_id") or "").strip()
+        if raw_pid:
+            try:
+                project_id = int(raw_pid)
+            except ValueError:
+                return jsonify({"ok": False, "error": "invalid project"}), 400
+            if member not in db_backup.get_project_members(project_id):
+                return jsonify({"ok": False, "error": f"{member} is not a member of that project"}), 400
         assigned_by = session.get("display_name") or session.get("username", "")
         excel_row = xl.add_task(date.today(), member, task_text, priority, "")
         db_backup.write_task_db(excel_row, date.today(), member, task_text, priority,
@@ -216,6 +225,7 @@ def register(app):
         # without description when Excel is unavailable, causing write_task_db to skip.
         if description:
             db_backup.set_task_description_by_excel_row(excel_row, description)
+        db_backup.set_task_project_by_excel_row(excel_row, project_id)
         db_backup.log_activity("add_task", session.get("username", ""),
                                session.get("display_name", ""),
                                f"Task for {member}: {task_text[:60]}")

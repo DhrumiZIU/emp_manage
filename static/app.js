@@ -32,8 +32,11 @@
     var timer;
     document.addEventListener('click', function (e) {
       var a = e.target.closest('a');
-      if (!a || !a.href || a.target === '_blank' ||
-          a.href.startsWith('javascript') || a.href.startsWith('#')) return;
+      // a.href is always absolute, so check the raw attribute for in-page "#" links;
+      // also skip links whose own handler cancelled navigation (otherwise the page fades out and stays blank)
+      var raw = a ? (a.getAttribute('href') || '') : '';
+      if (!a || !a.href || a.target === '_blank' || e.defaultPrevented ||
+          raw.charAt(0) === '#' || raw.toLowerCase().indexOf('javascript') === 0) return;
       if (a.href.indexOf(location.origin) === -1) return;
       clearTimeout(timer);
       bar.className = 'loading';

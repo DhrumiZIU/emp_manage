@@ -108,7 +108,14 @@ def register(app):
         for t in all_tasks:
             if is_mgr or t["team_member"] == current_user_name:
                 member_tasks.setdefault(t["team_member"], []).append(t)
+        # Tasks belong to the project they were created in (tasks.project_id)
+        project_tasks = {}
+        for t in all_tasks:
+            pid = t.get("project_id")
+            if pid and (is_mgr or t["team_member"] == current_user_name):
+                project_tasks.setdefault(pid, {}).setdefault(t["team_member"], []).append(t)
         return render_template("projects.html",
+                               project_tasks=project_tasks,
                                projects=all_projects,
                                member_tasks=member_tasks,
                                members=xl.get_team_members(),
@@ -139,7 +146,7 @@ def register(app):
             return redirect(url_for("projects"))
         db_backup.update_project(pid, name, request.form.get("description", "").strip(),
                                  request.form.get("status", "Active"),
-                                 request.form.getlist("members"))
+                                 request.form.getlist("members") if "members" in request.form else None)
         flash("Project updated.", "success")
         return redirect(url_for("projects"))
 
@@ -188,23 +195,26 @@ def register(app):
             new_username = request.form.get("new_username", "").strip()
             new_dispname = request.form.get("new_display_name", "").strip()
             username     = session.get("username", "")
+            # Forms in Settings post next=settings so errors/success stay on that page
+            from_settings = request.form.get("next") == "settings"
+            back = url_for("settings") if from_settings else url_for("change_password")
 
             user = xl.get_user(username)
             if not user or not auth.verify_password(current, user["password"]):
                 flash("Current password is incorrect.", "error")
-                return redirect(url_for("change_password"))
+                return redirect(back)
 
             # Validate new username
             if not new_username:
                 flash("Username cannot be empty.", "error")
-                return redirect(url_for("change_password"))
+                return redirect(back)
             if not new_dispname:
                 flash("Display name cannot be empty.", "error")
-                return redirect(url_for("change_password"))
+                return redirect(back)
             # Check username collision (allow keeping same username)
             if new_username != username and xl.get_user(new_username):
                 flash(f"Username '{new_username}' is already taken.", "error")
-                return redirect(url_for("change_password"))
+                return redirect(back)
 
             # Password change is optional — only validate if user typed something
             validated_pass = None
@@ -212,10 +222,13 @@ def register(app):
                 err = _validate_password(new_pass)
                 if err:
                     flash(err, "error")
-                    return redirect(url_for("change_password"))
+                    return redirect(back)
+                if new_pass == current:
+                    flash("New password must be different from your current password.", "error")
+                    return redirect(back)
                 if new_pass != confirm:
                     flash("New passwords do not match.", "error")
-                    return redirect(url_for("change_password"))
+                    return redirect(back)
                 validated_pass = new_pass
 
             hashed_pass = auth.hash_password(validated_pass) if validated_pass else None
@@ -224,6 +237,9 @@ def register(app):
             session["display_name"] = new_dispname
             db_backup.log_activity("update_profile", new_username, new_dispname,
                                    "Profile updated" + (" + password" if validated_pass else ""))
+            if from_settings:
+                flash("Password updated successfully." if validated_pass else "Settings saved.", "success")
+                return redirect(url_for("settings"))
             flash("Profile updated successfully.", "success")
             return redirect(url_for("dashboard"))
         return render_template("change_password.html",

@@ -55,7 +55,7 @@ def add_project(name: str, description: str, status: str, members: list[str]) ->
     return pid
 
 
-def update_project(pid: int, name: str, description: str, status: str, members: list[str]):
+def update_project(pid: int, name: str, description: str, status: str, members: list[str] | None):
     from db_backup import get_connection
     with get_connection() as con:
         cur = con.cursor()
@@ -63,11 +63,13 @@ def update_project(pid: int, name: str, description: str, status: str, members: 
             "UPDATE projects SET name=%s, description=%s, status=%s WHERE id=%s",
             (name, description, status, pid),
         )
-        cur.execute("DELETE FROM project_members WHERE project_id=%s", (pid,))
-        for m in members:
-            cur.execute(
-                "INSERT INTO project_members VALUES (%s,%s) ON CONFLICT DO NOTHING", (pid, m)
-            )
+        # members=None means "leave membership untouched" (e.g. status-only edits)
+        if members is not None:
+            cur.execute("DELETE FROM project_members WHERE project_id=%s", (pid,))
+            for m in members:
+                cur.execute(
+                    "INSERT INTO project_members VALUES (%s,%s) ON CONFLICT DO NOTHING", (pid, m)
+                )
 
 
 def delete_project(pid: int):

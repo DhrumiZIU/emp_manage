@@ -154,6 +154,24 @@ def _init_db_sqlite():
             cur.execute("ALTER TABLE tasks ADD COLUMN sort_order INTEGER DEFAULT 0")
         except Exception:
             pass
+        _migrate_task_project_id(cur, postgres=False)
+
+
+def _migrate_task_project_id(cur, postgres: bool):
+    """Add tasks.project_id. On the one-time upgrade, link each existing task to the
+    earliest project its member belongs to, so current project boards keep their tasks."""
+    if postgres:
+        cur.execute("SELECT 1 FROM information_schema.columns WHERE table_name='tasks' AND column_name='project_id'")
+        has = cur.fetchone() is not None
+    else:
+        cur.execute("PRAGMA table_info(tasks)")
+        has = any(r[1] == "project_id" for r in cur.fetchall())
+    if has:
+        return
+    cur.execute("ALTER TABLE tasks ADD COLUMN project_id INTEGER")
+    cur.execute(
+        "UPDATE tasks SET project_id = (SELECT MIN(pm.project_id) FROM project_members pm "
+        "WHERE pm.team_member = tasks.team_member) WHERE project_id IS NULL")
 
 
 def _init_db_postgres():
@@ -205,6 +223,7 @@ def _init_db_postgres():
             project_id INTEGER REFERENCES projects(id) ON DELETE CASCADE,
             team_member TEXT, PRIMARY KEY (project_id, team_member)
         )""")
+        _migrate_task_project_id(cur, postgres=True)
         cur.execute("""
         CREATE TABLE IF NOT EXISTS meetings (
             id SERIAL PRIMARY KEY,
@@ -268,6 +287,7 @@ def get_tasks_db(filter_date=None, member: str | None = None) -> list[dict]:
                 "status": r["status"], "done_looks_like": r["done_looks_like"],
                 "est_hours": r["est_hours"], "update_7pm": r["update_7pm"],
                 "assigned_by": r.get("assigned_by", ""),
+                "project_id": r.get("project_id"),
                 "description": r.get("description", "") or ""}
 
     # Hide Done tasks completed more than 4 days ago
@@ -346,6 +366,16 @@ def write_task_db(excel_row: int, task_date, team_member: str, task: str,
                 "UPDATE tasks SET description=%s WHERE excel_row=%s AND (is_deleted IS NULL OR is_deleted=0)",
                 (description, excel_row))
     _onedrive_push()
+
+
+def set_task_project_by_excel_row(excel_row: int, project_id):
+    """Link the task row to a project (None = no project)."""
+    init_db()
+    with get_connection() as con:
+        cur = con.cursor()
+        cur.execute(
+            "UPDATE tasks SET project_id=%s WHERE excel_row=%s AND (is_deleted IS NULL OR is_deleted=0)",
+            (project_id, excel_row))
 
 
 def set_task_description_by_excel_row(excel_row: int, description: str):
@@ -515,6 +545,7 @@ def get_all_tasks_history(member: str | None = None) -> list[dict]:
              "priority": r["priority"], "status": r["status"],
              "done_looks_like": r["done_looks_like"], "est_hours": r["est_hours"],
              "assigned_by": r.get("assigned_by", ""), "update_7pm": r.get("update_7pm", ""),
+             "project_id": r.get("project_id"),
              "description": r.get("description", "") or ""}
             for r in rows]
 

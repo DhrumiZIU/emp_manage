@@ -2,6 +2,7 @@
 {% block title %}Projects · ZIU AI{% endblock %}
 {% block topbar_title %}Projects{% endblock %}
 {% block topbar_sub %}Active team projects{% endblock %}
+{% block topbar_icon %}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>{% endblock %}
 
 {% block topbar_actions %}
   {% if is_manager %}
@@ -70,9 +71,9 @@
 .pcard-stat:last-child { border-right: none; }
 .pcard-stat-val { font-size: 18px; font-weight: 700; color: var(--text1); line-height: 1; }
 .pcard-stat-lbl { font-size: 10px; color: var(--text4); text-transform: uppercase; letter-spacing: .05em; }
-.pcard-stat-val.active-col { color: #2563eb; }
+.pcard-stat-val.active-col { color: #1d4ed8; }
 .pcard-stat-val.done-col   { color: #15803d; }
-.pcard-stat-val.blocked-col{ color: #dc2626; }
+.pcard-stat-val.blocked-col{ color: #b91c1c; }
 
 /* Members strip */
 .pcard-members {
@@ -153,19 +154,94 @@
 .sp-done { background: #dcfce7; color: #15803d; }
 .sp-in-progress { background: #dbeafe; color: #1d4ed8; }
 .sp-not-started { background: #f1f5f9; color: #64748b; }
-.sp-blocked { background: #fee2e2; color: #dc2626; }
+.sp-blocked { background: #fee2e2; color: #b91c1c; }
 
 @media (max-width: 900px) {
-  .projects-grid-new { grid-template-columns: 1fr; }
   .pcard-tasks-head, .pcard-task-row { grid-template-columns: 110px 1fr 90px; }
   .pcard-tasks-head > :last-child, .pcard-task-row > :last-child { display: none; }
 }
+
+/* ── Projects UX refresh ── */
+.proj-toolbar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
+.proj-search { position:relative; flex:1; min-width:220px; max-width:380px; }
+.proj-search svg { position:absolute; left:11px; top:50%; transform:translateY(-50%); color:var(--text4); pointer-events:none; }
+.proj-search input { width:100%; padding:8px 12px 8px 34px; border:1.5px solid var(--border); border-radius:10px; font-size:13px; font-family:inherit; background:var(--surface); color:var(--text); outline:none; transition:border-color .15s, box-shadow .15s; }
+.proj-search input:focus { border-color:var(--primary); box-shadow:0 0 0 3px rgba(37,99,235,.12); }
+.proj-filters { display:flex; gap:6px; flex-wrap:wrap; }
+.proj-filter { border:1px solid var(--border); background:var(--surface); color:var(--text3); font-size:12px; font-weight:600; padding:6px 13px; border-radius:20px; cursor:pointer; font-family:inherit; transition:all .15s; }
+.proj-filter:hover { border-color:var(--primary); color:var(--primary); }
+.proj-filter.on { background:var(--primary); border-color:var(--primary); color:#fff; box-shadow:0 2px 8px rgba(37,99,235,.25); }
+.proj-toolbar-right { margin-left:auto; display:flex; align-items:center; gap:10px; }
+.proj-count { font-size:12.5px; color:var(--text3); }
+.proj-collapse-all { font-size:12px; font-weight:600; color:var(--text3); background:none; border:1px solid var(--border); border-radius:8px; padding:6px 11px; cursor:pointer; font-family:inherit; }
+.proj-collapse-all:hover { color:var(--primary); border-color:var(--primary); }
+.proj-empty-filter { display:none; text-align:center; padding:48px 20px; color:var(--text4); font-size:14px; background:var(--card); border:1px dashed var(--border2); border-radius:14px; }
+
+/* Masonry flow: cards stack tightly under each other, no row-height gaps */
+.projects-grid-new { display:block; column-width:480px; column-gap:20px; }
+.projects-grid-new .pcard { break-inside:avoid; -webkit-column-break-inside:avoid; page-break-inside:avoid; margin-bottom:20px; width:100%; }
+.projects-grid-new .pcard:hover { transform:none; }
+@media (max-width:900px) { .projects-grid-new { column-width:auto; column-count:1; } }
+.pcard { border-top:3px solid #6366f1; }
+.pcard.st-hold { border-top-color:#f59e0b; }
+.pcard.st-done { border-top-color:#94a3b8; }
+.pcard-header { cursor:pointer; background:linear-gradient(180deg,#fafbff 0%,var(--card) 100%); }
+.pcard-header:hover .pcard-chev { color:var(--primary); }
+.pcard-chev { flex-shrink:0; align-self:center; color:var(--text4); transition:transform .2s, color .15s; display:flex; }
+.pcard.collapsed .pcard-chev { transform:rotate(-90deg); }
+.pcard-icon { box-shadow:0 4px 12px rgba(99,102,241,.3); }
+.pcard-progress { display:flex; height:6px; border-radius:6px; overflow:hidden; background:#eef2f7; margin-top:10px; max-width:320px; }
+.pcard-progress span { display:block; height:100%; transition:width .4s; }
+.pcard-progress .pg-done { background:#22c55e; }
+.pcard-progress .pg-block { background:#ef4444; }
+.pcard-progress .pg-active { background:#60a5fa; }
+.pcard-pct { font-size:11px; color:var(--text4); margin-top:4px; }
+.pcard-body { display:block; }
+.pcard.collapsed .pcard-body { display:none; }
+.pcard.collapsed .pcard-header { border-bottom:none; }
+.pcard-stat { transition:background .15s; }
+.pcard-stat:hover { background:#f8fafc; }
+.pcard-tasks { max-height:300px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.pcard-tasks-head { position:sticky; top:0; z-index:1; }
+.pcard-task-row { cursor:pointer; }
+.pcard-task-row:hover { background:#eef4ff; }
+@media (max-width:900px) { .pcard-tasks { max-height:260px; } }
+
+.status-seg { display:flex; gap:8px; }
+.status-seg-opt { flex:1; cursor:pointer; }
+.status-seg-opt input { position:absolute; opacity:0; pointer-events:none; }
+.status-seg-opt span { display:block; text-align:center; padding:8px 6px; border:1.5px solid var(--border); border-radius:10px; font-size:12.5px; font-weight:600; color:var(--text3); background:var(--surface); transition:all .15s; }
+.status-seg-opt:hover span { border-color:var(--primary); color:var(--primary); }
+.status-seg-opt input:checked + span { color:#fff; border-color:transparent; box-shadow:0 2px 8px rgba(0,0,0,.15); }
+.status-seg-opt.st-active input:checked + span { background:#16a34a; }
+.status-seg-opt.st-on-hold input:checked + span { background:#f59e0b; }
+.status-seg-opt.st-completed input:checked + span { background:#64748b; }
+.status-seg-opt input:focus-visible + span { outline:2px solid var(--primary); outline-offset:2px; }
+.status-seg-hint { font-size:11.5px; color:var(--text4); margin-top:6px; }
 </style>
 
 {% if projects %}
+<div class="proj-toolbar">
+  <div class="proj-search">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <input type="text" id="proj-search" placeholder="Search projects, members or tasks…" oninput="filterProjects()">
+  </div>
+  <div class="proj-filters" id="proj-filters">
+    <button type="button" class="proj-filter on" data-f="" onclick="setProjFilter(this)">All</button>
+    <button type="button" class="proj-filter" data-f="active" onclick="setProjFilter(this)">Active</button>
+    <button type="button" class="proj-filter" data-f="hold" onclick="setProjFilter(this)">On Hold</button>
+    <button type="button" class="proj-filter" data-f="done" onclick="setProjFilter(this)">Completed</button>
+  </div>
+  <div class="proj-toolbar-right">
+    <span class="proj-count" id="proj-count">{{ projects|length }} project{{ 's' if projects|length != 1 }}</span>
+    <button type="button" class="proj-collapse-all" id="proj-collapse-all" onclick="toggleAllProjects()">Expand all</button>
+  </div>
+</div>
+<div class="proj-empty-filter" id="proj-empty-filter">No projects match your search.</div>
 <div class="projects-grid-new">
   {% for p in projects %}
   {% set p_members = p.members %}
+  {% set member_tasks = project_tasks.get(p.id, {}) %}
   {% set sc = (p.status or 'Active')|lower|replace(' ','-') %}
 
   {# compute stats #}
@@ -179,10 +255,13 @@
     {% endfor %}
   {% endfor %}
 
-  <div class="pcard" data-pid="{{ p.id }}">
+  {% set stkey = 'active' if sc == 'active' else ('hold' if 'hold' in sc else 'done') %}
+  {% set ns_s = namespace(txt=(p.name ~ ' ' ~ (p.description or '') ~ ' ' ~ (p_members|join(' ')))) %}
+  {% for m in p_members %}{% for t in member_tasks.get(m, []) %}{% set ns_s.txt = ns_s.txt ~ ' ZIU-' ~ t.id ~ ' ' ~ t.task ~ ' ' ~ (t.description or '') %}{% endfor %}{% endfor %}
+  <div class="pcard collapsed st-{{ stkey }}" data-pid="{{ p.id }}" data-status="{{ stkey }}" data-search="{{ ns_s.txt|lower }}">
 
     <!-- Header -->
-    <div class="pcard-header">
+    <div class="pcard-header" onclick="if(!event.target.closest('.pcard-actions'))this.parentNode.classList.toggle('collapsed')">
       <div class="pcard-icon">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
           <rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>
@@ -195,6 +274,14 @@
           <span class="pcard-status pcard-status-{% if sc == 'active' %}active{% elif 'hold' in sc %}hold{% else %}done{% endif %}">{{ p.status or 'Active' }}</span>
           <span style="font-size:11px;color:var(--text4);">{{ p_members|length }} member{{ 's' if p_members|length != 1 }}</span>
         </div>
+        {% if ns.total %}
+        <div class="pcard-progress" title="{{ ns.done }} done · {{ ns.active }} active · {{ ns.blocked }} blocked">
+          <span class="pg-done" style="width:{{ (ns.done * 100 / ns.total)|round(1) }}%"></span>
+          <span class="pg-active" style="width:{{ (ns.active * 100 / ns.total)|round(1) }}%"></span>
+          <span class="pg-block" style="width:{{ (ns.blocked * 100 / ns.total)|round(1) }}%"></span>
+        </div>
+        <div class="pcard-pct">{{ (ns.done * 100 / ns.total)|round|int }}% complete · {{ ns.total }} task{{ 's' if ns.total != 1 }}</div>
+        {% endif %}
       </div>
       {% if is_manager or current_user_name in p_members %}
       <div class="pcard-actions" style="display:flex;gap:6px;align-items:center;">
@@ -207,8 +294,12 @@
         {% endif %}
       </div>
       {% endif %}
+      <div class="pcard-chev" title="Collapse / expand">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg>
+      </div>
     </div>
 
+    <div class="pcard-body">
     <!-- Stats bar -->
     <div class="pcard-stats">
       <div class="pcard-stat">
@@ -296,10 +387,11 @@
       {% endfor %}
       {% else %}
       <div class="pcard-no-tasks">
-        {% if is_manager %}No tasks assigned to project members yet.{% else %}You have no tasks in this project yet.{% endif %}
+        {% if is_manager %}No tasks in this project yet.{% else %}You have no tasks in this project yet.{% endif %}
       </div>
       {% endif %}
     </div>
+    </div><!-- /.pcard-body -->
 
   </div>
 
@@ -324,11 +416,15 @@
         </div>
         <div class="form-group">
           <label class="form-label">Status</label>
-          <select name="status">
+          <div class="status-seg">
             {% for s in ['Active','On Hold','Completed'] %}
-            <option value="{{ s }}" {% if p.status == s %}selected{% endif %}>{{ s }}</option>
+            <label class="status-seg-opt st-{{ s|lower|replace(' ','-') }}">
+              <input type="radio" name="status" value="{{ s }}" {% if (p.status or 'Active') == s %}checked{% endif %}>
+              <span>{{ s }}</span>
+            </label>
             {% endfor %}
-          </select>
+          </div>
+          <div class="status-seg-hint">Changing the status never removes members or tasks.</div>
         </div>
         <div style="display:flex;gap:8px;justify-content:space-between;margin-top:4px;">
           <form method="post" action="{{ url_for('delete_project', pid=p.id) }}" onsubmit="return confirm('Delete this project?')">
@@ -528,6 +624,28 @@
 <script>
 initProjects && initProjects();
 
+var _projFilter = '';
+window.setProjFilter = function(btn) {
+  document.querySelectorAll('#proj-filters .proj-filter').forEach(function(b){ b.classList.remove('on'); });
+  btn.classList.add('on'); _projFilter = btn.getAttribute('data-f') || ''; filterProjects();
+};
+window.filterProjects = function() {
+  var q = (document.getElementById('proj-search').value || '').toLowerCase().trim();
+  var shown = 0;
+  document.querySelectorAll('.projects-grid-new .pcard').forEach(function(c) {
+    var ok = (!_projFilter || c.getAttribute('data-status') === _projFilter) && (!q || (c.getAttribute('data-search') || '').indexOf(q) !== -1);
+    c.style.display = ok ? '' : 'none'; if (ok) shown++;
+  });
+  document.getElementById('proj-count').textContent = shown + ' project' + (shown !== 1 ? 's' : '');
+  document.getElementById('proj-empty-filter').style.display = shown ? 'none' : 'block';
+};
+window.toggleAllProjects = function() {
+  var cards = document.querySelectorAll('.projects-grid-new .pcard');
+  var collapse = Array.prototype.some.call(cards, function(c){ return !c.classList.contains('collapsed'); });
+  cards.forEach(function(c){ c.classList.toggle('collapsed', collapse); });
+  document.getElementById('proj-collapse-all').textContent = collapse ? 'Expand all' : 'Collapse all';
+};
+
 var _projIsManager = {{ 'true' if is_manager else 'false' }};
 var _projCurrentUser = {{ current_user_name | tojson }};
 
@@ -542,17 +660,17 @@ window.openProjectTask = function(task) {
   var statusEl = document.getElementById('ptd-status');
   statusEl.textContent = task.status || '';
   var s = (task.status || '').toLowerCase().replace(/\s+/g,'-');
-  if (s === 'done' || s === 'completed') statusEl.style.cssText = 'background:#f0fdf4;color:#166534;border:1px solid #86efac;display:inline-flex;align-items:center;font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px;';
-  else if (s === 'in-progress') statusEl.style.cssText = 'background:#eff6ff;color:#1d4ed8;border:1px solid #93c5fd;display:inline-flex;align-items:center;font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px;';
-  else if (s === 'blocked') statusEl.style.cssText = 'background:#fef2f2;color:#b91c1c;border:1px solid #fca5a5;display:inline-flex;align-items:center;font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px;';
-  else statusEl.style.cssText = 'background:#f8fafc;color:#475569;border:1px solid #cbd5e1;display:inline-flex;align-items:center;font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px;';
+  if (s === 'done' || s === 'completed') statusEl.style.cssText = 'background:#dcfce7;color:#15803d;border:1px solid #86efac;display:inline-flex;align-items:center;font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px;';
+  else if (s === 'in-progress') statusEl.style.cssText = 'background:#dbeafe;color:#1d4ed8;border:1px solid #93c5fd;display:inline-flex;align-items:center;font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px;';
+  else if (s === 'blocked') statusEl.style.cssText = 'background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;display:inline-flex;align-items:center;font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px;';
+  else statusEl.style.cssText = 'background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;display:inline-flex;align-items:center;font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px;';
 
   var priEl = document.getElementById('ptd-priority');
   priEl.textContent = task.priority || '';
   var p = (task.priority || '').toLowerCase();
-  if (p === 'high') priEl.style.cssText = 'background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;display:inline-flex;align-items:center;font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px;';
-  else if (p === 'low') priEl.style.cssText = 'background:#f0fdf4;color:#166534;border:1px solid #bbf7d0;display:inline-flex;align-items:center;font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px;';
-  else priEl.style.cssText = 'background:#fef9c3;color:#854d0e;border:1px solid #fde68a;display:inline-flex;align-items:center;font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px;';
+  if (p === 'high') priEl.style.cssText = 'background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;display:inline-flex;align-items:center;font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px;';
+  else if (p === 'low') priEl.style.cssText = 'background:#dcfce7;color:#15803d;border:1px solid #86efac;display:inline-flex;align-items:center;font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px;';
+  else priEl.style.cssText = 'background:#fef3c7;color:#92400e;border:1px solid #fde68a;display:inline-flex;align-items:center;font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px;';
 
   var dateVal = task.date ? String(task.date) : '';
   var d2 = new Date(dateVal);
@@ -639,7 +757,7 @@ window.submitProjAddTask = function() {
   fetch('/api/task/add', {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({member: member, task: task, description: desc, priority: pri})
+    body: JSON.stringify({member: member, task: task, description: desc, priority: pri, project_id: _projAddTaskProjectId})
   }).then(function(r) { return r.json(); }).then(function(d) {
     btn.disabled = false; btn.textContent = 'Add Task';
     if (d.ok) {
