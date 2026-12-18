@@ -133,6 +133,9 @@
 }
 .pcard-task-row:last-child { border-bottom: none; }
 .pcard-task-row:hover { background: #f8faff; }
+/* Member view: no Member column, 3-col grid */
+.pcard-tasks-head-member { grid-template-columns: 1fr 110px 70px; }
+.pcard-task-row-member   { grid-template-columns: 1fr 110px 70px; }
 .pcard-task-member { display: flex; align-items: center; gap: 6px; }
 .pcard-task-av {
   width: 20px; height: 20px; border-radius: 50%;
@@ -193,9 +196,15 @@
           <span style="font-size:11px;color:var(--text4);">{{ p_members|length }} member{{ 's' if p_members|length != 1 }}</span>
         </div>
       </div>
-      {% if is_manager %}
-      <div class="pcard-actions">
+      {% if is_manager or current_user_name in p_members %}
+      <div class="pcard-actions" style="display:flex;gap:6px;align-items:center;">
+        <button class="btn btn-primary btn-xs" onclick="openProjAddTask({{ p.id }}, {{ p_members | tojson | forceescape }}, {{ 'false' if is_manager else 'true' }})">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Add Task
+        </button>
+        {% if is_manager %}
         <button class="btn btn-ghost btn-xs" onclick="openModal('edit-project-{{ p.id }}-modal')">Edit</button>
+        {% endif %}
       </div>
       {% endif %}
     </div>
@@ -231,7 +240,9 @@
         <div class="pcard-member-chip">
           <div class="pcard-member-chip-av" title="{{ m }}">{{ m[0]|upper }}</div>
           <span class="pcard-member-chip-name">{{ m.split(' ')[0] }}</span>
+          {% if is_manager or m == current_user_name %}
           <span class="pcard-member-chip-stats">{{ m_active }}↑ {{ m_done }}✓</span>
+          {% endif %}
           {% if is_manager %}
           <button class="pcard-member-chip-rm" onclick="removeProjectMember({{ p.id }}, '{{ m }}')" title="Remove">×</button>
           {% endif %}
@@ -253,14 +264,14 @@
       {% endif %}
     </div>
 
-    <!-- Task table: who is doing what -->
+    <!-- Task table: manager sees all members; member sees only their own tasks -->
     <div class="pcard-tasks">
       {% set all_proj_tasks = [] %}
       {% for m in p_members %}{% for t in member_tasks.get(m, []) %}{% if all_proj_tasks.append((m, t)) %}{% endif %}{% endfor %}{% endfor %}
 
       {% if all_proj_tasks %}
-      <div class="pcard-tasks-head">
-        <div>Member</div>
+      <div class="pcard-tasks-head {% if not is_manager %}pcard-tasks-head-member{% endif %}">
+        {% if is_manager %}<div>Member</div>{% endif %}
         <div>Task</div>
         <div>Status</div>
         <div>Priority</div>
@@ -268,11 +279,13 @@
       {% for m, t in all_proj_tasks %}
       {% set sc2 = (t.status or 'Not started')|lower|replace(' ','-') %}
       {% set pc  = (t.priority or 'Medium')|lower %}
-      <div class="pcard-task-row" onclick="openProjectTask({{ t | tojson | forceescape }})" style="cursor:pointer;" title="Click to view full task">
+      <div class="pcard-task-row {% if not is_manager %}pcard-task-row-member{% endif %}" onclick="openProjectTask({{ t | tojson | forceescape }})" style="cursor:pointer;" title="Click to view full task">
+        {% if is_manager %}
         <div class="pcard-task-member">
           <div class="pcard-task-av">{{ m[0]|upper }}</div>
           <span class="pcard-task-mname">{{ m.split(' ')[0] }}</span>
         </div>
+        {% endif %}
         <div>
           <span class="pcard-task-id">ZIU-{{ t.id }}</span>
           <span class="pcard-task-title">{{ t.task }}</span>
@@ -282,7 +295,9 @@
       </div>
       {% endfor %}
       {% else %}
-      <div class="pcard-no-tasks">No tasks assigned to project members yet.</div>
+      <div class="pcard-no-tasks">
+        {% if is_manager %}No tasks assigned to project members yet.{% else %}You have no tasks in this project yet.{% endif %}
+      </div>
       {% endif %}
     </div>
 
@@ -381,6 +396,46 @@
   </div>
 </div>
 {% endif %}
+
+<!-- ── Project Add Task Modal ── -->
+<div class="modal-backdrop" id="proj-add-task-modal">
+  <div class="modal" style="max-width:460px;">
+    <div class="modal-header">
+      <span class="modal-title" id="proj-add-task-title">Add Task</span>
+      <button class="modal-close" onclick="closeModal('proj-add-task-modal')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="form-group" id="proj-modal-assign-row">
+      <label class="form-label">Assign to <span style="color:#e53e3e">*</span></label>
+      <select name="member" id="proj-modal-member">
+        <option value="">— Select member —</option>
+      </select>
+      <div id="proj-modal-self-label" style="display:none;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:9px 12px;font-size:13px;color:var(--text3);">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:5px;vertical-align:middle;"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        Task will be assigned to <strong id="proj-modal-self-name"></strong>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Task Title <span style="color:#e53e3e">*</span></label>
+      <input type="text" id="proj-modal-task" placeholder="Short title for this task…">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Task Description <span style="color:#e53e3e">*</span></label>
+      <textarea id="proj-modal-description" rows="3" placeholder="Explain what needs to be done in detail…" style="width:100%;resize:vertical;min-height:80px;border:1.5px solid var(--border);border-radius:var(--radius-sm);padding:9px 12px;font-size:13.5px;font-family:inherit;color:var(--text);background:var(--surface);outline:none;line-height:1.65;"></textarea>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Priority</label>
+      <select id="proj-modal-priority">
+        <option>High</option><option selected>Medium</option><option>Low</option>
+      </select>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px;">
+      <button class="btn btn-ghost" onclick="closeModal('proj-add-task-modal')">Cancel</button>
+      <button class="btn btn-primary" id="proj-add-task-btn" onclick="submitProjAddTask()">Add Task</button>
+    </div>
+  </div>
+</div>
 
 <!-- Task Detail Modal for Projects page -->
 <div class="modal-backdrop" id="proj-task-detail-modal" onclick="if(event.target===this)closeModal('proj-task-detail-modal')">
@@ -533,5 +588,80 @@ window.openProjectTask = function(task) {
   }
   openModal('proj-task-detail-modal');
 };
+
+/* ── Project Add Task ── */
+var _projAddTaskProjectId = null;
+
+window.openProjAddTask = function(projectId, members, selfOnly) {
+  _projAddTaskProjectId = projectId;
+  var sel = document.getElementById('proj-modal-member');
+  var selfLabel = document.getElementById('proj-modal-self-label');
+  var selfName  = document.getElementById('proj-modal-self-name');
+  while (sel.options.length > 1) sel.remove(1);
+  if (selfOnly) {
+    sel.style.display = 'none';
+    if (selfLabel) { selfLabel.style.display = ''; }
+    if (selfName)  { selfName.textContent = _projCurrentUser; }
+  } else {
+    sel.style.display = '';
+    if (selfLabel) selfLabel.style.display = 'none';
+    (members || []).forEach(function(m) {
+      var o = document.createElement('option');
+      o.value = m; o.textContent = m;
+      sel.appendChild(o);
+    });
+  }
+  document.getElementById('proj-modal-task').value = '';
+  document.getElementById('proj-modal-description').value = '';
+  document.getElementById('proj-modal-priority').value = 'Medium';
+  openModal('proj-add-task-modal');
+};
+
+window.submitProjAddTask = function() {
+  var sel    = document.getElementById('proj-modal-member');
+  var member = (sel.style.display === 'none') ? _projCurrentUser : sel.value.trim();
+  var task   = document.getElementById('proj-modal-task').value.trim();
+  var desc   = document.getElementById('proj-modal-description').value.trim();
+  var pri    = document.getElementById('proj-modal-priority').value;
+  if (!member) { showToast('Please select a member', 'error'); return; }
+  if (!task)   { showToast('Task title is required', 'error'); return; }
+  if (!desc) {
+    var ta = document.getElementById('proj-modal-description');
+    if (ta) { ta.style.borderColor = '#ef4444'; ta.focus(); }
+    showToast('Task description is required', 'error');
+    return;
+  }
+  // Reset border if previously highlighted
+  var ta2 = document.getElementById('proj-modal-description');
+  if (ta2) ta2.style.borderColor = '';
+  var btn = document.getElementById('proj-add-task-btn');
+  btn.disabled = true; btn.textContent = 'Adding…';
+  fetch('/api/task/add', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({member: member, task: task, description: desc, priority: pri})
+  }).then(function(r) { return r.json(); }).then(function(d) {
+    btn.disabled = false; btn.textContent = 'Add Task';
+    if (d.ok) {
+      showToast('Task added for ' + member, 'success');
+      closeModal('proj-add-task-modal');
+      setTimeout(function() { location.reload(); }, 600);
+    } else {
+      showToast(d.error || 'Failed to add task', 'error');
+    }
+  }).catch(function() {
+    btn.disabled = false; btn.textContent = 'Add Task';
+    showToast('Network error', 'error');
+  });
+};
+
+/* ── Real-time: reload projects page on board_refresh ── */
+if (typeof io !== 'undefined') {
+  var _projSocket = io();
+  _projSocket.emit('join', {});
+  _projSocket.on('board_refresh', function() { location.reload(); });
+  _projSocket.on('task_status',   function() { location.reload(); });
+  _projSocket.on('task_moved',    function() { location.reload(); });
+}
 </script>
 {% endblock %}

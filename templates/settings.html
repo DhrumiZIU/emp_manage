@@ -105,6 +105,11 @@
 .info-row-label { font-size: 12.5px; color: var(--text3); font-weight: 500; }
 .info-row-val { font-size: 13px; font-weight: 600; color: var(--text); }
 
+.howto-step { display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid #f0f4f8; }
+.howto-step:first-child { padding-top: 0; }
+.howto-num { width: 26px; height: 26px; border-radius: 50%; background: #eff6ff; color: var(--primary); font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.howto-title { font-size: 13.5px; font-weight: 700; color: var(--text); margin-bottom: 3px; }
+.howto-text { font-size: 12.5px; color: var(--text3); line-height: 1.6; }
 @media (max-width: 768px) {
   .settings-layout { grid-template-columns: 1fr; }
   .settings-nav { flex-direction: row; flex-wrap: wrap; gap: 4px; margin-bottom: 16px; }
@@ -129,7 +134,7 @@
       <div class="settings-nav-section">Workspace</div>
       <a href="#" class="settings-nav-item" data-panel="about">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-        About
+        How to use
       </a>
     </div>
   </div>
@@ -256,28 +261,42 @@
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
           </div>
           <div>
-            <div class="settings-card-title">About ZIU AI</div>
-            <div class="settings-card-sub">Workspace and system information</div>
+            <div class="settings-card-title">How to use ZIU AI</div>
+            <div class="settings-card-sub">A quick guide to get started</div>
           </div>
         </div>
         <div class="settings-card-body">
-          <div class="info-row">
-            <span class="info-row-label">Application</span>
-            <span class="info-row-val">ZIU AI — Team Productivity</span>
-          </div>
-          <div class="info-row">
-            <span class="info-row-label">Your Role</span>
-            <span class="info-row-val">{{ role|capitalize }}</span>
-          </div>
-          <div class="info-row">
-            <span class="info-row-label">Username</span>
-            <span class="info-row-val">{{ current_username }}</span>
-          </div>
-          <div class="info-row">
-            <span class="info-row-label">Display Name</span>
-            <span class="info-row-val">{{ current_display }}</span>
-          </div>
-          <div style="margin-top:24px;padding:16px;background:#f8fafd;border-radius:10px;text-align:center">
+          <div class="howto-step"><div class="howto-num">1</div><div>
+            <div class="howto-title">Dashboard — your task board</div>
+            <div class="howto-text">Tasks appear as cards in four columns: <b>Not started</b>, <b>In progress</b>, <b>Done</b> and <b>Blocked</b>. Drag a card into another column to update its status. The column you are over is highlighted, and the column headers stay visible while you scroll.</div>
+          </div></div>
+          <div class="howto-step"><div class="howto-num">2</div><div>
+            <div class="howto-title">Add a task</div>
+            <div class="howto-text">Click <b>Add Task</b> at the top right, enter a title and description, choose a priority (and a project if needed), then save.{% if role == 'manager' %} As a manager you can also choose who the task is assigned to, and reassign it later by clicking the member chip on a card.{% else %} New tasks are assigned to you.{% endif %}</div>
+          </div></div>
+          <div class="howto-step"><div class="howto-num">3</div><div>
+            <div class="howto-title">View and edit a task</div>
+            <div class="howto-text">Click a task title to see its full details (description, priority, hours, definition of done). Use <b>Edit</b> on a card to change it.</div>
+          </div></div>
+          <div class="howto-step"><div class="howto-num">4</div><div>
+            <div class="howto-title">Task History</div>
+            <div class="howto-text">Open <b>Task History</b> in the sidebar to look back at past tasks and what was done on each day.</div>
+          </div></div>
+          <div class="howto-step"><div class="howto-num">5</div><div>
+            <div class="howto-title">Projects</div>
+            <div class="howto-text">Open <b>Projects</b> to see the projects you belong to, their members and their tasks.</div>
+          </div></div>
+          {% if role == 'manager' %}
+          <div class="howto-step"><div class="howto-num">6</div><div>
+            <div class="howto-title">Manage Users (managers)</div>
+            <div class="howto-text">Under <b>Admin → Manage Users</b> you can add team members and manage their accounts.</div>
+          </div></div>
+          {% endif %}
+          <div class="howto-step"><div class="howto-num">{% if role == 'manager' %}7{% else %}6{% endif %}</div><div>
+            <div class="howto-title">Change your password</div>
+            <div class="howto-text">Go to the <b>Security</b> tab here, enter your current password and a new one. Use the new password next time you sign in.</div>
+          </div></div>
+          <div style="margin-top:20px;padding:16px;background:#f8fafd;border-radius:10px;text-align:center">
             <div style="font-size:11px;color:var(--text4)">Need help? Contact your workspace manager.</div>
           </div>
         </div>

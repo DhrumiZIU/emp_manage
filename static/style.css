@@ -129,6 +129,23 @@ a:hover { text-decoration: underline; }
 }
 .logout-btn:hover { color: #94a3b8; text-decoration: none; }
 
+/* Professional user action buttons */
+.user-actions {
+  display: flex; align-items: center; gap: 2px; flex-shrink: 0;
+}
+.user-action-btn {
+  width: 28px; height: 28px; border-radius: 7px;
+  display: flex; align-items: center; justify-content: center;
+  color: #64748b; transition: background var(--transition), color var(--transition);
+  text-decoration: none;
+}
+.user-action-btn:hover {
+  background: rgba(255,255,255,.08); color: #cbd5e1; text-decoration: none;
+}
+.user-action-logout:hover {
+  background: rgba(239,68,68,.15); color: #fca5a5;
+}
+
 /* sidebar clock */
 .sidebar-clock-wrap {
   padding: 10px 16px 6px;
@@ -184,7 +201,7 @@ a:hover { text-decoration: underline; }
 .page-body {
   flex: 1;
   padding: 24px;
-  overflow-x: hidden;
+  overflow-x: clip; /* 'clip' (not hidden) so sticky children still work */
 }
 
 /* ── Flash messages ── */
@@ -293,7 +310,12 @@ select:focus, textarea:focus {
 /* ── Board summary bar ── */
 .board-summary {
   display: flex; align-items: center; gap: 8px;
-  margin-bottom: 16px; flex-wrap: wrap;
+  flex-wrap: wrap;
+  /* Frozen under the topbar (56px) */
+  position: sticky; top: 56px; z-index: 60;
+  height: 52px; box-sizing: border-box; align-items: flex-start;
+  background: var(--surface);
+  margin: 0 -24px; padding: 0 24px;
 }
 .board-summary-chip {
   display: flex; align-items: center; gap: 6px;
@@ -312,7 +334,7 @@ select:focus, textarea:focus {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 14px;
-  align-items: start;
+  align-items: stretch; /* all columns full height so every column is a drop zone */
 }
 
 .kanban-col {
@@ -328,7 +350,11 @@ select:focus, textarea:focus {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
+  /* Frozen under topbar (56) + summary bar (52) */
+  position: sticky; top: 108px; z-index: 50;
 }
+.kanban-col.drop-target .kanban-col-header { box-shadow: 0 0 0 2px var(--primary), var(--shadow); }
+.kanban-col.drop-target .task-list { background: rgba(59,130,246,.07); border-radius: var(--radius); }
 .kanban-col-header-not-started { border-top: 3px solid #94a3b8; }
 .kanban-col-header-in-progress { border-top: 3px solid #3b82f6; }
 .kanban-col-header-done        { border-top: 3px solid #22c55e; }
@@ -355,6 +381,7 @@ select:focus, textarea:focus {
   flex-direction: column;
   gap: 8px;
   min-height: 80px;
+  flex: 1; /* fill column height so drops work anywhere down the board */
   padding: 2px;
 }
 .kanban-empty-col {
@@ -466,17 +493,8 @@ select:focus, textarea:focus {
 .task-card.draggable { cursor: grab; }
 .task-card.draggable:active { cursor: grabbing; }
 
-/* coloured left accent bar driven by priority */
-.task-card::before {
-  content: '';
-  position: absolute;
-  left: 0; top: 0; bottom: 0;
-  width: 3px;
-  border-radius: var(--radius) 0 0 var(--radius);
-}
-.task-card[data-priority="High"]::before   { background: #ef4444; }
-.task-card[data-priority="Medium"]::before { background: #f59e0b; }
-.task-card[data-priority="Low"]::before    { background: #22c55e; }
+/* coloured left accent bar removed */
+.task-card::before { content: none; }
 
 .task-card-inner { padding: 11px 13px 11px 16px; display: flex; flex-direction: column; gap: 7px; }
 

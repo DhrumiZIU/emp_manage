@@ -192,14 +192,19 @@ def register(app):
         return jsonify({"ok": True, "status": new_status})
 
     @app.route("/api/task/add", methods=["POST"])
-    @auth.manager_required
+    @auth.login_required
     def api_task_add():
         from app import emit_update
         data = request.get_json(force=True) or {}
-        member = data.get("member", "").strip()
         task_text = data.get("task", "").strip()
         description = data.get("description", "").strip()
         priority = data.get("priority", "Medium")
+        # Members can only add tasks for themselves
+        if auth.is_manager():
+            member = data.get("member", "").strip()
+        else:
+            member = (session.get("team_name") or session.get("display_name") or
+                      session.get("username", "")).strip()
         if not member or not task_text:
             return jsonify({"ok": False, "error": "member and task required"}), 400
         assigned_by = session.get("display_name") or session.get("username", "")
@@ -207,6 +212,10 @@ def register(app):
         db_backup.write_task_db(excel_row, date.today(), member, task_text, priority,
                                 "Not started", "", None, "", assigned_by=assigned_by,
                                 description=description)
+        # Guarantee description is saved — xl.add_task may have pre-inserted the row
+        # without description when Excel is unavailable, causing write_task_db to skip.
+        if description:
+            db_backup.set_task_description_by_excel_row(excel_row, description)
         db_backup.log_activity("add_task", session.get("username", ""),
                                session.get("display_name", ""),
                                f"Task for {member}: {task_text[:60]}")

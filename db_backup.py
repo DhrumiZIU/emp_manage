@@ -334,13 +334,27 @@ def write_task_db(excel_row: int, task_date, team_member: str, task: str,
     with get_connection() as con:
         cur = con.cursor()
         cur.execute("SELECT id FROM tasks WHERE excel_row=%s AND (is_deleted IS NULL OR is_deleted=0)", (excel_row,))
-        if not cur.fetchone():
+        existing = cur.fetchone()
+        if not existing:
             cur.execute(
                 "INSERT INTO tasks (excel_row,task_date,team_member,task,priority,"
                 "status,done_looks_like,est_hours,update_7pm,assigned_by,description) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (excel_row, str(task_date), team_member, task, priority,
                  status, done_looks_like, est_hours, update_7pm, assigned_by, description))
+        elif description:
+            cur.execute(
+                "UPDATE tasks SET description=%s WHERE excel_row=%s AND (is_deleted IS NULL OR is_deleted=0)",
+                (description, excel_row))
     _onedrive_push()
+
+
+def set_task_description_by_excel_row(excel_row: int, description: str):
+    """Force-set description on the most recently inserted row for this excel_row."""
+    with get_connection() as con:
+        cur = con.cursor()
+        cur.execute(
+            "UPDATE tasks SET description=%s WHERE excel_row=%s AND (is_deleted IS NULL OR is_deleted=0)",
+            (description, excel_row))
 
 
 def update_task_status_db(excel_row: int, status: str, update_7pm: str):

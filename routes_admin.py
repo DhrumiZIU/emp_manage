@@ -99,18 +99,20 @@ def register(app):
     @auth.login_required
     def projects():
         all_projects = db_backup.get_projects()
-        # Daily tasks for each member (all dates, not filtered) for the task board inside each project
         all_tasks = db_backup.get_tasks_db(filter_date=None)
-        member_tasks = {}  # {member_name: [task, ...]}
-        for t in all_tasks:
-            member_tasks.setdefault(t["team_member"], []).append(t)
         from flask import session as _sess
         current_user_name = _sess.get("team_name") or _sess.get("display_name") or _sess.get("username", "")
+        is_mgr = auth.is_manager()
+        # Members only see their own tasks; managers see everyone's
+        member_tasks = {}
+        for t in all_tasks:
+            if is_mgr or t["team_member"] == current_user_name:
+                member_tasks.setdefault(t["team_member"], []).append(t)
         return render_template("projects.html",
                                projects=all_projects,
                                member_tasks=member_tasks,
                                members=xl.get_team_members(),
-                               is_manager=auth.is_manager(),
+                               is_manager=is_mgr,
                                current_user_name=current_user_name)
 
     @app.route("/projects/add", methods=["POST"])
@@ -188,7 +190,7 @@ def register(app):
             username     = session.get("username", "")
 
             user = xl.get_user(username)
-            if not user or user["password"] != current:
+            if not user or not auth.verify_password(current, user["password"]):
                 flash("Current password is incorrect.", "error")
                 return redirect(url_for("change_password"))
 

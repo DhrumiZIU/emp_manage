@@ -2,7 +2,7 @@
 {% block title %}Task History — ZIU AI{% endblock %}
 {% block topbar_icon %}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>{% endblock %}
 {% block topbar_title %}Task History{% endblock %}
-{% block topbar_sub %}{% if is_manager %}All tasks across the team{% else %}Your complete task history{% endif %} — read-only{% endblock %}
+{% block topbar_sub %}{% if is_manager %}All tasks across the team{% else %}Your complete task history{% endif %}{% endblock %}
 {% block topbar_actions %}
   <a href="{{ url_for('dashboard') }}" class="btn btn-secondary btn-sm">
     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
@@ -82,12 +82,14 @@
         <th>Status</th>
         <th>Est.</th>
         <th>Assigned By</th>
+        <th></th>
       </tr>
     </thead>
     <tbody>
       {% for t in tasks %}
       {% set projs = member_projects.get(t.team_member, []) %}
-      <tr class="hist-clickable" onclick="goToTask({{ t.id }})" title="View on Dashboard">
+      {% set can_edit = is_manager or t.team_member == current_user_name %}
+      <tr class="{% if not can_edit %}hist-clickable{% endif %}" onclick="{% if not can_edit %}goToTask({{ t.id }}){% endif %}" title="{% if can_edit %}Use Edit button to edit{% else %}View on Dashboard{% endif %}">
         <td style="white-space:nowrap;color:#64748b;font-size:12px">
           {{ t.date.strftime('%b %d, %Y') if t.date else '—' }}
         </td>
@@ -123,6 +125,11 @@
         </td>
         <td style="color:#64748b">{{ t.est_hours ~ 'h' if t.est_hours else '—' }}</td>
         <td style="font-size:12px;color:#94a3b8">{{ t.assigned_by or '—' }}</td>
+        <td onclick="event.stopPropagation()" style="white-space:nowrap;">
+          {% if can_edit %}
+          <a href="{{ url_for('edit_task', task_id=t.id) }}?back={{ url_for('task_history') }}" class="btn btn-ghost btn-xs">Edit</a>
+          {% endif %}
+        </td>
       </tr>
       {% endfor %}
     </tbody>

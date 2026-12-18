@@ -10,11 +10,11 @@
   {% if is_manager %}
   <a href="?view=all"   class="btn btn-ghost btn-sm {% if current_view=='all'   %}btn-active{% endif %}">All Tasks</a>
   <a href="?view=today" class="btn btn-ghost btn-sm {% if current_view=='today' %}btn-active{% endif %}">Today</a>
+  {% endif %}
   <button class="btn btn-primary btn-sm" onclick="openModal('add-task-modal')">
     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
     Add Task
   </button>
-  {% endif %}
 </div>
 {% endblock %}
 
@@ -138,8 +138,9 @@
     {% endfor %}
   </div>
 </div>
+{% endif %}
 
-<!-- ── Add Task Modal ── -->
+<!-- ── Add Task Modal (all roles) ── -->
 <div class="modal-backdrop" id="add-task-modal">
   <div class="modal" style="max-width:480px;">
     <div class="modal-header">
@@ -148,6 +149,14 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
+    {% if is_manager %}
+    <div class="form-group">
+      <label class="form-label">Project <span style="color:var(--text4);font-weight:400;">(optional)</span></label>
+      <select name="project" id="modal-project" onchange="filterMembersByProject(this.value)">
+        <option value="">— All members —</option>
+        {% for proj in dash_projects %}<option value="{{ proj.id }}" data-members="{{ proj.members | tojson | forceescape }}">{{ proj.name }}</option>{% endfor %}
+      </select>
+    </div>
     <div class="form-group">
       <label class="form-label">Assign to <span style="color:#e53e3e">*</span></label>
       <select name="member" id="modal-member">
@@ -155,6 +164,19 @@
         {% for m in drawer_members %}<option value="{{ m }}">{{ m }}</option>{% endfor %}
       </select>
     </div>
+    {% else %}
+    <div class="form-group" style="background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:9px 12px;font-size:13px;color:var(--text3);">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:5px;vertical-align:middle;"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      Task will be assigned to <strong>{{ current_user_name }}</strong>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Project <span style="color:var(--text4);font-weight:400;">(optional)</span></label>
+      <select name="project" id="modal-project-member">
+        <option value="">— No project —</option>
+        {% for proj in dash_projects %}{% if current_user_name in proj.members %}<option value="{{ proj.id }}">{{ proj.name }}</option>{% endif %}{% endfor %}
+      </select>
+    </div>
+    {% endif %}
     <div class="form-group">
       <label class="form-label">Task Title <span style="color:#e53e3e">*</span></label>
       <input type="text" name="task" id="modal-task" placeholder="Short title for this task…">
@@ -175,7 +197,6 @@
     </div>
   </div>
 </div>
-{% endif %}
 
 <!-- ── Task Detail Modal ── -->
 <div class="modal-backdrop" id="task-detail-modal" onclick="if(event.target===this)closeModal('task-detail-modal')">
@@ -269,6 +290,29 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script>
   initKanban({{ 'true' if is_manager else 'false' }}, {{ current_user_name | tojson }});
+
+  /* ── Project filter for Add Task modal ── */
+  var _allDrawerMembers = {{ drawer_members | tojson }};
+  window.filterMembersByProject = function(projectId) {
+    var sel = document.getElementById('modal-member');
+    var projSel = document.getElementById('modal-project');
+    var opts = sel.options;
+    // Clear and rebuild
+    while (sel.options.length > 1) sel.remove(1);
+    var members = _allDrawerMembers;
+    if (projectId) {
+      var opt = projSel.querySelector('option[value="' + projectId + '"]');
+      if (opt) {
+        try { members = JSON.parse(opt.dataset.members); } catch(e) {}
+      }
+    }
+    members.forEach(function(m) {
+      var o = document.createElement('option');
+      o.value = m; o.textContent = m;
+      sel.appendChild(o);
+    });
+    sel.value = '';
+  };
 
   /* ── Reassign popover ── */
   var _reassignTaskId = null;

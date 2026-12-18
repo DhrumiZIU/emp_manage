@@ -111,7 +111,13 @@ window.initKanban = function (isManager, currentUser) {
       ghostClass: 'sortable-ghost',
       chosenClass: 'sortable-chosen',
       draggable: '.task-card.draggable',
+      onMove: function (evt) {
+        document.querySelectorAll('.kanban-col.drop-target').forEach(function (c) { c.classList.remove('drop-target'); });
+        var col = evt.to.closest('.kanban-col');
+        if (col) col.classList.add('drop-target');
+      },
       onEnd: function (evt) {
+        document.querySelectorAll('.kanban-col.drop-target').forEach(function (c) { c.classList.remove('drop-target'); });
         var taskId     = evt.item.dataset.id;
         var taskMember = evt.item.dataset.member;
         var fromStatus = evt.from.dataset.status;
@@ -203,13 +209,18 @@ window.changeTaskStatus = function (selectEl) {
 
 /* ── Add task via modal ── */
 window.submitAddTask = function (form) {
+  var memberEl = form.querySelector('[name=member]');
+  var projEl = form.querySelector('[name=project]') || document.getElementById('modal-project-member');
   var data = {
-    member:      form.querySelector('[name=member]').value,
+    member:      memberEl ? memberEl.value : '',
     task:        form.querySelector('[name=task]').value,
     description: (form.querySelector('[name=description]') || {}).value || '',
-    priority:    form.querySelector('[name=priority]').value
+    priority:    form.querySelector('[name=priority]').value,
+    project_id:  projEl ? projEl.value : ''
   };
-  if (!data.member || !data.task) { showToast('Member and task title are required', 'error'); return; }
+  // For managers the member dropdown is required; members self-assign on the backend
+  if (memberEl && !data.member) { showToast('Please select a member', 'error'); return; }
+  if (!data.task) { showToast('Task title is required', 'error'); return; }
   if (!data.description.trim()) { showToast('Task description is required', 'error'); return; }
   fetch('/api/task/add', {
     method: 'POST',

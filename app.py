@@ -109,12 +109,16 @@ def dashboard():
 
     # Build member → projects mapping for card badges
     member_projects = {}  # {member_name: ["Project A", "Project B"]}
+    dash_projects = []    # [{id, name, members:[]}] for Add Task modal
     try:
         import db_projects as _dbp
         all_projects = _dbp.get_projects()
         for proj in all_projects:
-            for m in db_backup.get_project_members(proj["id"]):
+            proj_members = db_backup.get_project_members(proj["id"])
+            for m in proj_members:
                 member_projects.setdefault(m, []).append(proj["name"])
+            dash_projects.append({"id": proj["id"], "name": proj["name"],
+                                   "members": proj_members})
     except Exception:
         pass
 
@@ -141,6 +145,7 @@ def dashboard():
         priorities=["High", "Medium", "Low"],
         current_user_name=current_user_name,
         statuses=status_cols,
+        dash_projects=dash_projects,
     )
 
 
@@ -163,9 +168,11 @@ def task_history():
                 member_projects.setdefault(m, []).append(proj["name"])
     except Exception:
         pass
+    current_user_name = session.get("display_name") or session.get("team_name") or session.get("username", "")
     return render_template("task_history.html", tasks=all_tasks,
                            is_manager=auth.is_manager(),
-                           member_projects=member_projects)
+                           member_projects=member_projects,
+                           current_user_name=current_user_name)
 
 
 if __name__ == "__main__":
