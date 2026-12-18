@@ -1,0 +1,1031 @@
+{% extends "base.html" %}
+{% block title %}7 PM Meeting — ZIU AI{% endblock %}
+{% block topbar_icon %}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>{% endblock %}
+{% block topbar_title %}7 PM Meeting{% endblock %}
+{% block topbar_sub %}Tomorrow's plan · {{ tomorrow.strftime('%A, %B %d, %Y') }}{% endblock %}
+{% block topbar_actions %}
+  <a href="{{ url_for('meeting_history') }}" class="btn btn-secondary btn-sm">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+    Recording History
+  </a>
+  <a href="{{ url_for('discussion') }}" class="btn btn-secondary btn-sm">Notes</a>
+  <a href="{{ url_for('dashboard') }}" class="btn btn-secondary btn-sm">Home</a>
+{% endblock %}
+
+{% block content %}
+<style>
+/* ── Meeting Page ── */
+.meeting-header {
+  display: flex; align-items: center; gap: 14px;
+  padding: 16px 20px;
+  background: #fff; border: 1px solid var(--border);
+  border-radius: 12px; margin-bottom: 20px;
+  box-shadow: 0 1px 3px rgba(0,0,0,.05);
+}
+.meeting-header-icon {
+  width: 40px; height: 40px; background: var(--primary-lt);
+  border-radius: 10px; display: flex; align-items: center; justify-content: center;
+  color: var(--primary); flex-shrink: 0;
+}
+.meeting-header-title { font-size: 15px; font-weight: 700; color: var(--text); letter-spacing: -.2px; }
+.meeting-header-sub   { font-size: 12px; color: var(--text3); margin-top: 3px; line-height: 1.4; }
+.meeting-header-date  {
+  margin-left: auto; text-align: right; flex-shrink: 0;
+  font-size: 12px; color: var(--text3); line-height: 1.6;
+}
+.meeting-header-date strong { color: var(--text2); font-weight: 600; }
+
+/* ── Upload Panel ── */
+.upload-panel {
+  background: var(--bg);
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  margin-bottom: 24px;
+  overflow: hidden;
+}
+.upload-panel-top {
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg2);
+}
+.upload-panel-label {
+  font-size: 11px; font-weight: 600; color: var(--text3);
+  margin-bottom: 2px;
+}
+.upload-panel-title {
+  font-size: 16px; font-weight: 800; color: var(--text1);
+}
+.upload-panel-body { padding: 20px 24px; }
+
+.upload-zone {
+  border: 2px dashed var(--border);
+  border-radius: 10px;
+  padding: 20px;
+  background: var(--bg2);
+  transition: border-color .2s, background .2s;
+  margin-bottom: 16px;
+}
+.upload-zone:hover { border-color: var(--primary); background: var(--primary-soft, #eff6ff); }
+.upload-zone-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.upload-zone input[type=file] {
+  flex: 1; min-width: 200px; font-size: 13px; color: var(--text1);
+  padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 8px;
+  background: var(--bg); cursor: pointer;
+}
+.upload-zone input[type=file]:focus { outline: none; border-color: var(--primary); }
+
+.btn-process {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 20px; font-size: 13px; font-weight: 700;
+  background: var(--primary, #2563eb); color: #fff;
+  border: none; border-radius: 9px; cursor: pointer; white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(37,99,235,.30);
+  transition: background .15s, transform .1s;
+}
+.btn-process:hover  { background: #1d4ed8; }
+.btn-process:active { transform: translateY(0); }
+.btn-process:disabled { opacity: .6; cursor: not-allowed; transform: none; }
+
+.format-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.format-chip {
+  font-size: 11px; font-weight: 600; padding: 3px 10px;
+  border-radius: 20px; border: 1px solid var(--border);
+  background: var(--bg); color: var(--text3);
+}
+.format-chip.audio { border-color: #bfdbfe; color: #1d4ed8; background: #eff6ff; }
+.format-chip.video { border-color: #bbf7d0; color: #15803d; background: #f0fdf4; }
+.format-chip.text  { border-color: #fed7aa; color: #c2410c; background: #fff7ed; }
+
+/* ── Last Upload Result ── */
+.result-card {
+  border-radius: 10px; overflow: hidden;
+  border: 1.5px solid var(--border);
+}
+.result-card-head {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 16px; background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.result-label { font-size: 11px; font-weight: 600; color: var(--text3); flex: 1; }
+.result-filename { font-size: 12px; font-weight: 600; color: var(--text2); }
+.result-by      { font-size: 11px; color: var(--text3); }
+.status-badge {
+  font-size: 11px; font-weight: 700; padding: 3px 10px;
+  border-radius: 20px; letter-spacing: .3px; white-space: nowrap;
+}
+.status-badge.done       { background: #dcfce7; color: #15803d; }
+.status-badge.failed     { background: #fee2e2; color: #b91c1c; }
+.status-badge.processing { background: #fef9c3; color: #92400e; }
+
+.result-card-body { padding: 16px; }
+.result-summary { font-size: 14px; line-height: 1.65; color: var(--text1); }
+
+/* Error box — human-readable */
+.error-box {
+  background: #fff5f5; border: 1.5px solid #fecaca; border-radius: 10px; padding: 16px;
+}
+.error-box-title {
+  font-size: 13px; font-weight: 800; color: #b91c1c; margin-bottom: 6px;
+  display: flex; align-items: center; gap: 6px;
+}
+.error-box-what  { font-size: 13px; color: #991b1b; margin-bottom: 10px; line-height: 1.5; }
+.error-box-fix   {
+  font-size: 12px; color: #7f1d1d; padding: 10px 12px;
+  background: #fee2e2; border-radius: 7px; line-height: 1.6;
+}
+.error-box-fix strong { display: block; margin-bottom: 2px; }
+
+/* ── Audio Player ── */
+.audio-player-wrap {
+  background: #0f172a;
+  border-radius: 16px;
+  padding: 24px 28px;
+  margin-bottom: 24px;
+  position: relative;
+  overflow: hidden;
+}
+.audio-player-wrap::before { display: none; }
+.audio-player-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 20px; position: relative;
+}
+.audio-player-title {
+  font-size: 12px; font-weight: 600; color: rgba(255,255,255,.6);
+}
+.audio-player-select {
+  appearance: none; -webkit-appearance: none;
+  background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.12);
+  color: #fff; font-size: 12px; font-weight: 600;
+  padding: 6px 28px 6px 12px; border-radius: 8px; cursor: pointer;
+  outline: none; min-width: 160px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='5'%3E%3Cpath d='M0 0l4.5 5L9 0z' fill='%23ffffff80'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center;
+  transition: background .15s;
+}
+.audio-player-select:focus, .audio-player-select:hover { background-color: rgba(255,255,255,.12); }
+.audio-player-select option { background: #1e293b; color: #fff; }
+
+.audio-now-playing {
+  display: flex; align-items: center; gap: 14px;
+  margin-bottom: 22px; position: relative;
+}
+.audio-disc {
+  width: 56px; height: 56px; border-radius: 50%;
+  background: #2563eb;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0; position: relative;
+  transition: opacity .3s;
+}
+.audio-disc.playing {
+  animation: disc-spin 4s linear infinite;
+}
+@keyframes disc-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.audio-disc svg { position: relative; z-index: 1; }
+.audio-disc::after {
+  content: ''; position: absolute; inset: 20%;
+  background: #0f172a; border-radius: 50%;
+}
+.audio-file-info { flex: 1; min-width: 0; }
+.audio-file-name {
+  font-size: 15px; font-weight: 700; color: #fff;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  line-height: 1.3;
+}
+.audio-file-meta { font-size: 12px; color: rgba(255,255,255,.45); margin-top: 4px; }
+.audio-no-file { font-size: 13px; color: rgba(255,255,255,.35); font-style: italic; }
+
+/* Progress / scrubber */
+.audio-progress-row {
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 16px; position: relative;
+}
+.audio-time { font-size: 11px; font-weight: 600; color: rgba(255,255,255,.45); min-width: 36px; font-variant-numeric: tabular-nums; }
+.audio-time.current { text-align: right; }
+.audio-scrubber {
+  flex: 1; -webkit-appearance: none; appearance: none;
+  height: 4px; border-radius: 2px; outline: none; cursor: pointer;
+  background: rgba(255,255,255,.12);
+}
+.audio-scrubber::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 14px; height: 14px;
+  border-radius: 50%; background: #fff;
+  box-shadow: 0 0 6px rgba(37,99,235,.6); cursor: pointer;
+  transition: transform .12s;
+}
+.audio-scrubber::-webkit-slider-thumb:hover { transform: scale(1.3); }
+.audio-scrubber::-moz-range-thumb {
+  width: 14px; height: 14px; border-radius: 50%; background: #fff; border: none; cursor: pointer;
+}
+
+/* Controls */
+.audio-controls {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  position: relative;
+}
+.audio-ctrl {
+  display: flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: 50%;
+  background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.1);
+  color: rgba(255,255,255,.7); cursor: pointer;
+  transition: all .15s; outline: none;
+  font-size: 11px; font-weight: 700;
+}
+.audio-ctrl:hover { background: rgba(255,255,255,.15); color: #fff; }
+.audio-ctrl-play {
+  width: 50px; height: 50px;
+  background: #2563eb;
+  border: none; color: #fff;
+}
+.audio-ctrl-play:hover { background: #1d4ed8; }
+.audio-vol-row {
+  display: flex; align-items: center; gap: 8px;
+  margin-top: 14px; position: relative;
+}
+.audio-vol-icon { color: rgba(255,255,255,.4); flex-shrink: 0; }
+.audio-vol-slider {
+  flex: 1; -webkit-appearance: none; appearance: none;
+  height: 3px; border-radius: 2px; outline: none; cursor: pointer;
+  background: rgba(255,255,255,.12);
+}
+.audio-vol-slider::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 11px; height: 11px;
+  border-radius: 50%; background: rgba(255,255,255,.7); cursor: pointer;
+}
+.audio-speed-btn {
+  font-size: 11px; font-weight: 700; padding: 4px 10px;
+  background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.1);
+  color: rgba(255,255,255,.6); border-radius: 6px; cursor: pointer;
+  transition: all .12s; outline: none; white-space: nowrap;
+}
+.audio-speed-btn:hover { background: rgba(255,255,255,.15); color: #fff; }
+
+/* Meeting history list */
+.meetings-history {
+  margin-top: 24px;
+  background: var(--bg);
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  margin-bottom: 24px;
+}
+.meetings-history-head {
+  padding: 12px 20px;
+  background: var(--bg2); border-bottom: 1px solid var(--border);
+  font-size: 12px; font-weight: 600; color: var(--text3);
+  display: flex; align-items: center; gap: 8px;
+}
+.mh-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 20px; border-bottom: 1px solid var(--border);
+  cursor: pointer; transition: background .12s;
+}
+.mh-row:last-child { border-bottom: none; }
+.mh-row:hover { background: #f0f9ff; }
+.mh-row.active { background: #eff6ff; border-left: 3px solid #2563eb; padding-left: 17px; }
+.mh-icon {
+  width: 32px; height: 32px; border-radius: 8px;
+  background: rgba(37,99,235,.13);
+  display: flex; align-items: center; justify-content: center;
+  color: #2563eb; flex-shrink: 0;
+}
+.mh-name { font-size: 13px; font-weight: 600; color: var(--text1); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mh-meta { font-size: 11px; color: var(--text3); }
+.mh-badge { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 10px; white-space: nowrap; }
+.mh-badge.done { background: #dcfce7; color: #15803d; }
+.mh-badge.failed { background: #fee2e2; color: #b91c1c; }
+.mh-badge.processing { background: #fef9c3; color: #92400e; }
+.mh-no-audio { font-size: 11px; color: var(--text4); }
+
+/* ── Section header ── */
+.plan-section-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin: 4px 0 16px; gap: 12px;
+}
+.plan-section-title { font-size: 13px; font-weight: 600; color: var(--text); }
+.plan-section-line  { flex: 1; height: 1px; background: var(--border); }
+
+/* ── Member blocks ── */
+.member-block {
+  background: #fff; border: 1px solid var(--border);
+  border-radius: 12px; margin-bottom: 16px; overflow: hidden;
+  box-shadow: 0 1px 4px rgba(0,0,0,.06);
+}
+.member-block-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 15px 20px; background: #fafbfc; border-bottom: 1px solid var(--border);
+  gap: 12px;
+}
+.member-block-name { display: flex; align-items: center; gap: 12px; }
+.m-av {
+  width: 38px; height: 38px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 800; color: #fff; flex-shrink: 0;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(0,0,0,.08);
+}
+.m-name { font-size: 14px; font-weight: 700; color: var(--text); letter-spacing: -.1px; }
+.m-count-pill {
+  font-size: 11px; font-weight: 600;
+  background: #fff; border: 1px solid var(--border);
+  color: var(--text3); padding: 3px 10px; border-radius: 20px;
+}
+.m-no-tasks { font-size: 11px; color: var(--text4); }
+
+/* Already-planned table */
+.already-tasks-wrap {
+  border-bottom: 1px solid var(--border);
+}
+.already-tasks-subhead {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 20px 9px;
+  background: #fff;
+  border-bottom: 1px solid var(--border);
+}
+.already-tasks-subhead-label {
+  font-size: 11.5px; font-weight: 600; color: var(--text3);
+}
+.already-tasks-subhead-count {
+  font-size: 11px; font-weight: 600;
+  background: #f1f5f9; border: 1px solid var(--border);
+  color: var(--text3); padding: 1px 7px; border-radius: 10px;
+}
+.already-table { width: 100%; border-collapse: collapse; }
+.already-table th {
+  padding: 9px 20px; text-align: left;
+  font-size: 11px; font-weight: 600; color: var(--text3);
+  background: #fcfcfd; border-bottom: 1px solid var(--border);
+}
+.already-table th:first-child { width: auto; }
+.already-table th:nth-child(2) { width: 110px; }
+.already-table th:nth-child(3) { width: 70px; }
+.already-table th:nth-child(4) { width: 180px; }
+.already-table td {
+  padding: 11px 20px; font-size: 13px; color: var(--text2);
+  border-bottom: 1px solid #f0f4f8; vertical-align: middle;
+}
+.already-table tbody tr:last-child td { border-bottom: none; }
+.already-table tbody tr:hover td { background: #f7f9fc; }
+.already-task-name { font-weight: 500; color: var(--text); }
+.already-task-done { font-size: 11.5px; color: var(--text3); font-style: italic; }
+
+/* ── Add tasks area ── */
+.add-tasks-wrap { padding: 0; }
+
+.add-tasks-subhead {
+  display: flex; align-items: center; gap: 8px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border);
+  background: #fafbfd;
+}
+.add-tasks-subhead-label {
+  font-size: 11.5px; font-weight: 700; color: var(--text2);
+  text-transform: uppercase; letter-spacing: .5px;
+  display: flex; align-items: center; gap: 8px;
+}
+.add-tasks-subhead-label::before {
+  content: '';
+  display: inline-block;
+  width: 3px; height: 13px;
+  border-radius: 2px;
+  background: var(--primary);
+}
+
+/* Task card rows */
+.task-rows { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+
+.task-row-card {
+  display: flex; align-items: center; gap: 10px;
+  background: #f8fafc;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  transition: border-color .15s, box-shadow .15s;
+}
+.task-row-card:focus-within {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(37,99,235,.07);
+  background: #fff;
+}
+
+.task-row-input {
+  flex: 1; min-width: 0;
+  padding: 7px 10px;
+  border: none; outline: none;
+  font-size: 13px; color: var(--text);
+  background: transparent;
+  font-family: inherit;
+}
+.task-row-input::placeholder { color: var(--text4); }
+
+.task-row-divider {
+  width: 1px; height: 24px;
+  background: var(--border); flex-shrink: 0;
+}
+
+/* Priority pills inside the row */
+.task-row-pri { display: flex; gap: 4px; flex-shrink: 0; }
+.pri-pill {
+  padding: 4px 11px; border-radius: 20px;
+  font-size: 11px; font-weight: 700; cursor: pointer;
+  border: 1.5px solid transparent;
+  transition: all .12s;
+  user-select: none;
+}
+.pri-pill.high   { color: #b91c1c; border-color: #fecaca; background: #fff5f5; }
+.pri-pill.medium { color: #92400e; border-color: #fde68a; background: #fffbeb; }
+.pri-pill.low    { color: #166534; border-color: #bbf7d0; background: #f0fdf4; }
+.pri-pill.active.high   { background: #fee2e2; border-color: #f87171; }
+.pri-pill.active.medium { background: #fef3c7; border-color: #fbbf24; }
+.pri-pill.active.low    { background: #dcfce7; border-color: #4ade80; }
+
+/* Hidden radio for priority */
+.pri-pill input[type=radio] { display: none; }
+
+/* Hours mini-input */
+.task-row-hours {
+  width: 68px; flex-shrink: 0;
+  padding: 6px 8px;
+  border: 1.5px solid var(--border); border-radius: 7px;
+  font-size: 12.5px; color: var(--text2); background: #fff;
+  font-family: inherit; text-align: center;
+  transition: border-color .12s;
+}
+.task-row-hours:focus { outline: none; border-color: var(--primary); }
+
+/* Remove button */
+.btn-remove-row {
+  width: 28px; height: 28px; border-radius: 7px; flex-shrink: 0;
+  border: 1.5px solid var(--border); background: #fff;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; color: var(--text4);
+  transition: all .12s;
+}
+.btn-remove-row:hover { border-color: #fca5a5; color: #dc2626; background: #fff5f5; }
+
+/* Add-row button */
+.add-row-btn-wrap { padding: 4px 16px 14px; }
+.btn-add-row {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 8px 16px; border-radius: 8px;
+  border: 1.5px dashed #cbd5e1;
+  background: transparent; cursor: pointer;
+  font-size: 12.5px; font-weight: 600; color: var(--text3);
+  font-family: inherit;
+  transition: border-color .15s, color .15s, background .15s;
+}
+.btn-add-row:hover { border-color: var(--primary); color: var(--primary); background: #eff6ff; }
+
+/* Form actions */
+.form-actions {
+  display: flex; gap: 10px; align-items: center;
+  margin-top: 16px; flex-wrap: wrap;
+}
+.btn-save {
+  padding: 9px 22px; font-size: 13px; font-weight: 600;
+  background: #059669; color: #fff;
+  border: none; border-radius: 8px; cursor: pointer;
+  transition: background .15s; height: 36px;
+  display: inline-flex; align-items: center; gap: 7px;
+  font-family: inherit;
+}
+.btn-save:hover { background: #047857; }
+
+/* Info bar (member view) */
+.info-bar {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 14px 18px; border-radius: 10px;
+  background: var(--primary-lt); border: 1px solid #bfdbfe;
+  margin-bottom: 16px;
+}
+.info-bar-icon { color: var(--primary); flex-shrink: 0; margin-top: 1px; }
+.info-bar-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 2px; }
+.info-bar-sub   { font-size: 12.5px; color: var(--text3); line-height: 1.5; }
+
+@media (max-width: 600px) {
+  .meeting-header { flex-wrap: wrap; }
+  .meeting-header-date { margin-left: 0; text-align: left; }
+  .upload-zone-row { flex-direction: column; align-items: stretch; }
+  .btn-process { justify-content: center; }
+}
+</style>
+
+{# ── Header ── #}
+<div class="meeting-header" style="animation:fadeUp .22s ease both">
+  <div class="meeting-header-icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></div>
+  <div>
+    <div class="meeting-header-title">7 PM Dail Updates
+    </div>
+    <div class="meeting-header-sub">Upload today's recording · Gemini AI understands Hindi, Gujarati &amp; English · Auto-assigns tomorrow's tasks</div>
+  </div>
+  <div class="meeting-header-date">
+    Tomorrow<br>
+    <strong>{{ tomorrow.strftime('%b %d, %Y') }}</strong>
+  </div>
+</div>
+
+{# ── Upload Panel (manager/admin only) ── #}
+{% if is_manager %}
+<div class="upload-panel" style="animation:fadeUp .22s .05s ease both">
+  <div class="upload-panel-top">
+    <div class="upload-panel-label">AI Meeting Processor</div>
+    <div class="upload-panel-title">Upload Meeting Recording</div>
+  </div>
+  <div class="upload-panel-body">
+    <form method="post" action="{{ url_for('upload_meeting') }}" enctype="multipart/form-data" id="upload-form">
+      <div class="upload-zone">
+        <div class="upload-zone-row">
+          <input type="file" name="recording" id="recording-file"
+                 accept=".mp3,.wav,.m4a,.mp4,.mov,.webm,.txt" required>
+          <button type="submit" class="btn-process" id="upload-btn">
+              <span id="upload-btn-text">Process &amp; Auto-Assign</span>
+          </button>
+        </div>
+        <div class="format-chips" style="margin-top:14px">
+          <span style="font-size:11px;color:var(--text3);font-weight:600;align-self:center">Audio:</span>
+          <span class="format-chip audio">MP3</span>
+          <span class="format-chip audio">WAV</span>
+          <span class="format-chip audio">M4A</span>
+          <span style="font-size:11px;color:var(--text3);font-weight:600;align-self:center;margin-left:4px">Video:</span>
+          <span class="format-chip video">MP4</span>
+          <span class="format-chip video">MOV</span>
+          <span class="format-chip video">WEBM</span>
+          <span style="font-size:11px;color:var(--text3);font-weight:600;align-self:center;margin-left:4px">Text:</span>
+          <span class="format-chip text">TXT</span>
+        </div>
+      </div>
+    </form>
+
+    {% if latest_meeting %}
+    <div class="result-card">
+      <div class="result-card-head">
+        <span class="result-label">Last Upload</span>
+        <span class="result-filename">{{ latest_meeting.filename }}</span>
+        <span class="result-by">· {{ latest_meeting.uploaded_by }} · {{ latest_meeting.uploaded_at[:16] if latest_meeting.uploaded_at else '' }}</span>
+        <span class="status-badge {{ latest_meeting.status }}">
+          {% if latest_meeting.status == 'done' %}Done
+          {% elif latest_meeting.status == 'failed' %}Failed
+          {% else %}Processing{% endif %}
+        </span>
+      </div>
+      <div class="result-card-body">
+        {% if latest_meeting.status == 'done' and latest_meeting.overall_summary %}
+          <div class="result-summary">{{ latest_meeting.overall_summary }}</div>
+        {% elif latest_meeting.status == 'processing' %}
+          <div style="color:var(--text3);font-size:13px">AI is processing your recording — this usually takes 30–60 seconds. Refresh to check.</div>
+        {% elif latest_meeting.status == 'failed' %}
+          {% set err = latest_meeting.overall_summary or '' %}
+          <div class="error-box">
+            <div class="error-box-title">Processing Failed</div>
+            {% if 'GEMINI_API_KEY' in err or 'api_key' in err.lower() %}
+              <div class="error-box-what">Your Gemini API key is missing or not configured.</div>
+              <div class="error-box-fix"><strong>How to fix:</strong> Add <code>GEMINI_API_KEY=your_key_here</code> to your <code>.env</code> file, then restart the app. Get a free key at <strong>aistudio.google.com</strong>.</div>
+            {% elif 'unavailable' in err.lower() or '503' in err or 'All Gemini models' in err %}
+              <div class="error-box-what">Google's Gemini API is temporarily overloaded. All models were tried and none responded.</div>
+              <div class="error-box-fix"><strong>What to do:</strong> This is Google's side, not yours. Wait 2–5 minutes and upload again. The free tier gets busy during peak hours.</div>
+            {% elif 'quota' in err.lower() or '429' in err %}
+              <div class="error-box-what">Your Gemini API free quota has been reached for today.</div>
+              <div class="error-box-fix"><strong>What to do:</strong> Wait until your quota resets (usually midnight IST), or upload a text transcript (.txt) instead — that uses fewer API credits.</div>
+            {% elif 'timed out' in err.lower() %}
+              <div class="error-box-what">The file took too long to process — Gemini's servers were slow.</div>
+              <div class="error-box-fix"><strong>What to do:</strong> Try a shorter recording (under 10 minutes), or upload a text transcript (.txt file) for faster processing.</div>
+            {% elif 'empty' in err.lower() %}
+              <div class="error-box-what">The uploaded file appears to be empty or contains no speech.</div>
+              <div class="error-box-fix"><strong>What to do:</strong> Make sure the audio file has clear speech. Try playing it first to verify it recorded correctly.</div>
+            {% elif 'JSON' in err or 'json' in err %}
+              <div class="error-box-what">Gemini processed the audio but returned an unexpected format.</div>
+              <div class="error-box-fix"><strong>What to do:</strong> Try uploading again — this usually resolves itself. If it keeps failing, try a text transcript (.txt) instead.</div>
+            {% else %}
+              <div class="error-box-what">{{ err[:300] }}</div>
+              <div class="error-box-fix"><strong>What to do:</strong> Try uploading again. If the problem persists, try a shorter audio clip or a text (.txt) transcript.</div>
+            {% endif %}
+          </div>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+document.getElementById('upload-form').addEventListener('submit', function() {
+  var btn  = document.getElementById('upload-btn');
+  var txt  = document.getElementById('upload-btn-text');
+  txt.textContent  = 'Processing… please wait';
+  btn.disabled = true;
+});
+</script>
+{% endif %}
+
+{# ── Audio Player ── #}
+{% if all_meetings %}
+<div class="audio-player-wrap" id="audio-player-wrap">
+  <div class="audio-player-header">
+    <div class="audio-player-title">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="display:inline;vertical-align:middle;margin-right:5px"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+      Meeting Recordings
+    </div>
+    <select class="audio-player-select" id="meeting-select" onchange="loadMeeting(this.value)">
+      <option value="">Select a recording…</option>
+      {% for m in all_meetings %}
+      {% if m.status == 'done' %}
+      <option value="{{ m.id }}" {% if loop.first %}selected{% endif %}>
+        {{ m.filename }} — {{ m.uploaded_at[:10] if m.uploaded_at else '' }}
+      </option>
+      {% endif %}
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="audio-now-playing">
+    <div class="audio-disc" id="audio-disc">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" style="position:relative;z-index:2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+    </div>
+    <div class="audio-file-info">
+      <div class="audio-file-name" id="audio-file-name">
+        {% set first_done = all_meetings | selectattr('status','equalto','done') | list | first %}
+        {% if first_done %}{{ first_done.filename }}{% else %}<span class="audio-no-file">No recordings yet</span>{% endif %}
+      </div>
+      <div class="audio-file-meta" id="audio-file-meta">
+        {% if first_done %}Uploaded by {{ first_done.uploaded_by }} · {{ first_done.uploaded_at[:10] if first_done.uploaded_at else '' }}{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <audio id="main-audio" preload="none"
+    {% set first_done = all_meetings | selectattr('status','equalto','done') | list | first %}
+    {% if first_done %}src="{{ url_for('api_meeting_audio', meeting_id=first_done.id) }}"{% endif %}>
+  </audio>
+
+  <div class="audio-progress-row">
+    <span class="audio-time current" id="audio-current">0:00</span>
+    <input type="range" class="audio-scrubber" id="audio-scrubber" min="0" max="100" value="0" step="0.1">
+    <span class="audio-time" id="audio-duration">0:00</span>
+  </div>
+
+  <div class="audio-controls">
+    <button class="audio-ctrl" onclick="skip(-15)" title="Back 15s">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-5.26"/><text x="7" y="17" font-size="6" fill="currentColor" stroke="none" font-weight="700">15</text></svg>
+    </button>
+    <button class="audio-ctrl audio-ctrl-play" id="play-btn" onclick="togglePlay()">
+      <svg id="play-icon" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+    </button>
+    <button class="audio-ctrl" onclick="skip(30)" title="Forward 30s">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-.49-5.26"/><text x="7" y="17" font-size="6" fill="currentColor" stroke="none" font-weight="700">30</text></svg>
+    </button>
+  </div>
+
+  <div class="audio-vol-row">
+    <svg class="audio-vol-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 010 14.14M15.54 8.46a5 5 0 010 7.07"/></svg>
+    <input type="range" class="audio-vol-slider" id="vol-slider" min="0" max="1" step="0.05" value="1" oninput="setVol(this.value)">
+    <button class="audio-speed-btn" id="speed-btn" onclick="cycleSpeed()">1x</button>
+  </div>
+</div>
+
+{% endif %}
+
+<script>
+(function(){
+  var audio  = document.getElementById('main-audio');
+  var disc   = document.getElementById('audio-disc');
+  var scrub  = document.getElementById('audio-scrubber');
+  var curEl  = document.getElementById('audio-current');
+  var durEl  = document.getElementById('audio-duration');
+  var playIcon = document.getElementById('play-icon');
+  var SPEEDS = [1, 1.25, 1.5, 1.75, 2];
+  var speedIdx = 0;
+
+  function fmt(s){ var m=Math.floor(s/60); return m+':'+(Math.floor(s%60)+'').padStart(2,'0'); }
+
+  if(audio){
+    audio.addEventListener('timeupdate', function(){
+      if(!audio.duration) return;
+      var pct = (audio.currentTime / audio.duration) * 100;
+      scrub.value = pct;
+      curEl.textContent = fmt(audio.currentTime);
+      scrub.style.background = 'linear-gradient(to right,#2563eb '+pct+'%,rgba(255,255,255,.12) '+pct+'%)';
+    });
+    audio.addEventListener('loadedmetadata', function(){ durEl.textContent = fmt(audio.duration); });
+    audio.addEventListener('ended', function(){
+      disc.classList.remove('playing');
+      playIcon.innerHTML = '<polygon points="5 3 19 12 5 21 5 3"/>';
+    });
+    if(audio.src) audio.load();
+  }
+
+  window.togglePlay = function(){
+    if(!audio || !audio.src){ return; }
+    if(audio.paused){
+      audio.play();
+      disc.classList.add('playing');
+      playIcon.innerHTML = '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>';
+    } else {
+      audio.pause();
+      disc.classList.remove('playing');
+      playIcon.innerHTML = '<polygon points="5 3 19 12 5 21 5 3"/>';
+    }
+  };
+
+  window.skip = function(s){
+    if(audio){ audio.currentTime = Math.max(0, Math.min(audio.duration||0, audio.currentTime+s)); }
+  };
+
+  window.setVol = function(v){ if(audio){ audio.volume = v; } };
+
+  window.cycleSpeed = function(){
+    speedIdx = (speedIdx+1)%SPEEDS.length;
+    if(audio){ audio.playbackRate = SPEEDS[speedIdx]; }
+    document.getElementById('speed-btn').textContent = SPEEDS[speedIdx]+'x';
+  };
+
+  if(scrub){
+    scrub.addEventListener('input', function(){
+      if(audio && audio.duration){ audio.currentTime = (this.value/100)*audio.duration; }
+    });
+  }
+
+  var meetingData = {};
+  {% for m in all_meetings %}
+  {% if m.status == 'done' %}
+  meetingData[{{ m.id }}] = { name: "{{ m.filename }}", by: "{{ m.uploaded_by }}", date: "{{ m.uploaded_at[:10] if m.uploaded_at else '' }}" };
+  {% endif %}
+  {% endfor %}
+
+  window.loadMeeting = function(id){
+    if(!id) return;
+    var d = meetingData[id];
+    if(!d) return;
+    if(audio){
+      audio.pause();
+      audio.src = '/api/meeting-audio/' + id;
+      audio.load();
+      disc.classList.remove('playing');
+      playIcon.innerHTML = '<polygon points="5 3 19 12 5 21 5 3"/>';
+      scrub.value = 0; curEl.textContent='0:00'; durEl.textContent='0:00';
+      document.getElementById('audio-file-name').textContent = d.name;
+      document.getElementById('audio-file-meta').textContent = 'Uploaded by '+d.by+' · '+d.date;
+    }
+    document.querySelectorAll('.mh-row').forEach(function(r){ r.classList.remove('active'); });
+    var row = document.getElementById('mh-row-'+id);
+    if(row) row.classList.add('active');
+  };
+
+  window.loadMeetingFromRow = function(id, name, by, date, hasAudio){
+    if(!hasAudio){ return; }
+    document.getElementById('meeting-select').value = id;
+    loadMeeting(id);
+  };
+})();
+</script>
+
+<script>
+function addTaskRow(btn) {
+  var container = document.getElementById(btn.dataset.tbl);
+  var member    = btn.dataset.member;
+  var pris      = btn.dataset.priorities.split(',');
+  var pills     = pris.map(function(p, i) {
+    return '<label class="pri-pill '+p.toLowerCase()+(i===0?' active':'')+'">' +
+      '<input type="radio" name="priorities_'+member+'" value="'+p+'"'+(i===0?' checked':'')+' onchange="setPillActive(this)">'+p+'</label>';
+  }).join('');
+  var card = document.createElement('div');
+  card.className = 'task-row-card';
+  card.innerHTML =
+    '<input type="text" class="task-row-input" name="tasks_'+member+'" placeholder="Describe the task…">' +
+    '<div class="task-row-divider"></div>' +
+    '<div class="task-row-pri">'+pills+'</div>' +
+    '<div class="task-row-divider"></div>' +
+    '<input type="number" class="task-row-hours" name="hours_'+member+'" placeholder="h" min="0.5" max="12" step="0.5" title="Est. hours">' +
+    '<button type="button" class="btn-remove-row" onclick="removeRow(this)" title="Remove task">' +
+      '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>' +
+    '</button>';
+  container.appendChild(card);
+  card.querySelector('input[type=text]').focus();
+}
+
+function removeRow(btn) {
+  var container = btn.closest('.task-rows');
+  var cards     = container.querySelectorAll('.task-row-card');
+  if (cards.length <= 1) {
+    btn.closest('.task-row-card').querySelector('input[type=text]').value = '';
+    return;
+  }
+  btn.closest('.task-row-card').remove();
+}
+
+function setPillActive(radio) {
+  var group = radio.closest('.task-row-pri');
+  group.querySelectorAll('.pri-pill').forEach(function(p){ p.classList.remove('active'); });
+  radio.closest('.pri-pill').classList.add('active');
+}
+</script>
+
+{# ── Summary banner for members ── #}
+{% if not is_manager and latest_meeting and latest_meeting.status == 'done' and latest_meeting.overall_summary %}
+<div class="info-bar" style="background:var(--primary-soft,#eff6ff);border-color:var(--primary,#2563eb)">
+  <div class="info-bar-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/></svg></div>
+  <div>
+    <div class="info-bar-title" style="color:var(--primary,#2563eb)">Latest Meeting Summary</div>
+    <div class="info-bar-sub" style="color:var(--text1)">{{ latest_meeting.overall_summary }}</div>
+  </div>
+</div>
+{% endif %}
+
+{# ── Section header ── #}
+<div class="plan-section-header">
+  <span class="plan-section-title">{% if is_manager %}Plan tomorrow's tasks{% else %}Add your tasks for tomorrow{% endif %}</span>
+  <span class="plan-section-line"></span>
+  <span style="font-size:12px;color:var(--text3);white-space:nowrap">{{ tomorrow.strftime('%a, %b %d') }}</span>
+</div>
+
+{# ── Task entry form ── #}
+{% if is_manager %}
+<form method="post">
+  {% set av_colors = ['#2563eb','#7c3aed','#059669','#d97706','#dc2626','#0891b2','#be185d','#64748b'] %}
+  {% for member in members %}
+  <div class="member-block">
+    <div class="member-block-head">
+      <div class="member-block-name">
+        <div class="m-av" style="background:{{ av_colors[loop.index0 % av_colors|length] }}">{{ member[0]|upper }}</div>
+        <span class="m-name">{{ member }}</span>
+      </div>
+      {% if grouped_next[member] %}
+      <span class="m-count-pill">{{ grouped_next[member]|length }} already planned</span>
+      {% else %}
+      <span class="m-no-tasks">No tasks yet</span>
+      {% endif %}
+    </div>
+
+    {% if grouped_next[member] %}
+    <div class="already-tasks-wrap">
+      <div class="already-tasks-subhead">
+        <span class="already-tasks-subhead-label">Already planned for tomorrow</span>
+        <span class="already-tasks-subhead-count">{{ grouped_next[member]|length }}</span>
+      </div>
+      <table class="already-table">
+        <thead>
+          <tr>
+            <th>Task</th>
+            <th>Priority</th>
+            <th>Est.</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in grouped_next[member] %}
+          <tr>
+            <td class="already-task-name">{{ t.task }}</td>
+            <td><span class="badge priority-{{ (t.priority or 'medium')|lower }}">{{ t.priority or 'Medium' }}</span></td>
+            <td style="font-variant-numeric:tabular-nums">{{ t.est_hours ~ 'h' if t.est_hours else '—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    <div class="add-tasks-wrap">
+      <div class="add-tasks-subhead">
+        <span class="add-tasks-subhead-label">New tasks for {{ member }}</span>
+      </div>
+      <div class="task-rows" id="tbl-{{ loop.index }}">
+        <div class="task-row-card">
+          <input type="text" class="task-row-input" name="tasks_{{ member }}" placeholder="Describe the task…">
+          <div class="task-row-divider"></div>
+          <div class="task-row-pri">
+            {% for p in priorities %}
+            <label class="pri-pill {{ p|lower }}{% if loop.first %} active{% endif %}">
+              <input type="radio" name="priorities_{{ member }}" value="{{ p }}"{% if loop.first %} checked{% endif %} onchange="setPillActive(this)">
+              {{ p }}
+            </label>
+            {% endfor %}
+          </div>
+          <div class="task-row-divider"></div>
+          <input type="number" class="task-row-hours" name="hours_{{ member }}" placeholder="h" min="0.5" max="12" step="0.5" title="Est. hours">
+          <button type="button" class="btn-remove-row" onclick="removeRow(this)" title="Remove task">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="add-row-btn-wrap">
+        <button type="button" class="btn-add-row"
+          data-member="{{ member }}"
+          data-priorities="{{ priorities | join(',') }}"
+          data-tbl="tbl-{{ loop.index }}"
+          onclick="addTaskRow(this)">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Add another task
+        </button>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+
+  <div class="form-actions">
+    <button type="submit" class="btn-save">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+      Save all tasks for tomorrow
+    </button>
+    <a href="{{ url_for('dashboard') }}" class="btn btn-secondary">Cancel</a>
+  </div>
+</form>
+
+{% else %}
+{# ── Member view ── #}
+<div class="info-bar">
+  <div class="info-bar-icon">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+  </div>
+  <div>
+    <div class="info-bar-title">Plan your tomorrow — {{ tomorrow.strftime('%A, %B %d') }}</div>
+    <div class="info-bar-sub">Add your tasks below, then share updates in <a href="{{ url_for('discussion') }}" style="color:var(--primary);font-weight:600">Discussion</a>.</div>
+  </div>
+</div>
+
+{% set my_tasks = grouped_next[team_name] if team_name in grouped_next else [] %}
+<form method="post">
+  <div class="member-block">
+    <div class="member-block-head">
+      <div class="member-block-name">
+        <div class="m-av" style="background:var(--primary)">{{ (team_name or 'M')[0]|upper }}</div>
+        <span class="m-name">{{ team_name }}</span>
+      </div>
+      {% if my_tasks %}
+      <span class="m-count-pill">{{ my_tasks|length }} already planned</span>
+      {% else %}
+      <span class="m-no-tasks">No tasks yet</span>
+      {% endif %}
+    </div>
+
+    {% if my_tasks %}
+    <div class="already-tasks-wrap">
+      <div class="already-tasks-subhead">
+        <span class="already-tasks-subhead-label">Already planned for tomorrow</span>
+        <span class="already-tasks-subhead-count">{{ my_tasks|length }}</span>
+      </div>
+      <table class="already-table">
+        <thead>
+          <tr>
+            <th>Task</th>
+            <th>Priority</th>
+            <th>Est.</th>
+            <th>Done looks like</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in my_tasks %}
+          <tr>
+            <td class="already-task-name">{{ t.task }}</td>
+            <td><span class="badge priority-{{ (t.priority or 'medium')|lower }}">{{ t.priority or 'Medium' }}</span></td>
+            <td style="font-variant-numeric:tabular-nums">{{ t.est_hours ~ 'h' if t.est_hours else '—' }}</td>
+            <td class="already-task-done">{{ t.done_looks_like or '—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    <div class="add-tasks-wrap">
+      <div class="add-tasks-subhead">
+        <span class="add-tasks-subhead-label">New tasks for tomorrow</span>
+      </div>
+      <div class="task-rows" id="tbl-me">
+        <div class="task-row-card">
+          <input type="text" class="task-row-input" name="tasks_{{ team_name }}" placeholder="Describe the task…">
+          <div class="task-row-divider"></div>
+          <div class="task-row-pri">
+            {% for p in priorities %}
+            <label class="pri-pill {{ p|lower }}{% if loop.first %} active{% endif %}">
+              <input type="radio" name="priorities_{{ team_name }}" value="{{ p }}"{% if loop.first %} checked{% endif %} onchange="setPillActive(this)">
+              {{ p }}
+            </label>
+            {% endfor %}
+          </div>
+          <div class="task-row-divider"></div>
+          <input type="number" class="task-row-hours" name="hours_{{ team_name }}" placeholder="h" min="0.5" max="12" step="0.5" title="Est. hours">
+          <button type="button" class="btn-remove-row" onclick="removeRow(this)" title="Remove task">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="add-row-btn-wrap">
+        <button type="button" class="btn-add-row"
+          data-member="{{ team_name }}"
+          data-priorities="{{ priorities | join(',') }}"
+          data-tbl="tbl-me"
+          onclick="addTaskRow(this)">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Add another task
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="form-actions">
+    <button type="submit" class="btn-save">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+      Save my tasks for tomorrow
+    </button>
+    <a href="{{ url_for('dashboard') }}" class="btn btn-secondary">Cancel</a>
+  </div>
+</form>
+{% endif %}
+{% endblock %}
