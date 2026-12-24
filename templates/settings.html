@@ -1,0 +1,298 @@
+{% extends "base.html" %}
+{% block title %}Settings — ZIU AI{% endblock %}
+{% block topbar_icon %}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>{% endblock %}
+{% block topbar_title %}Settings{% endblock %}
+{% block topbar_sub %}Manage your account and preferences{% endblock %}
+
+{% block content %}
+<style>
+.settings-layout { display: block; max-width: 720px; margin: 0 auto; }
+.settings-nav { display: flex; flex-direction: column; gap: 2px; }
+.settings-nav-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 12px; border-radius: 8px; cursor: pointer;
+  font-size: 13px; font-weight: 500; color: var(--text3);
+  transition: all .15s; text-decoration: none; border: none; background: none; width: 100%; text-align: left;
+}
+.settings-nav-item:hover { background: #f1f5f9; color: var(--text); text-decoration: none; }
+.settings-nav-item.active { background: #eff6ff; color: var(--primary); font-weight: 600; }
+.settings-nav-item svg { flex-shrink: 0; opacity: .7; }
+.settings-nav-item.active svg { opacity: 1; }
+.settings-nav-section { font-size: 10px; font-weight: 700; color: var(--text4); text-transform: uppercase; letter-spacing: .8px; padding: 12px 12px 4px; }
+
+.settings-panel { display: block; }
+.pw-modal { padding: 0; max-width: 480px; width: 100%; overflow: hidden; }
+.pw-modal .settings-card { margin: 0; border: none; box-shadow: none; border-radius: 0; }
+.pw-modal-msg { margin-bottom: 16px; padding: 10px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 500; background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+
+.settings-card {
+  background: #fff; border: 1px solid var(--border);
+  border-radius: 14px; overflow: hidden;
+  box-shadow: 0 1px 4px rgba(0,0,0,.05);
+  margin-bottom: 20px;
+}
+.settings-card-head {
+  padding: 18px 24px 16px;
+  border-bottom: 1px solid #eef0f4;
+  display: flex; align-items: center; gap: 12px;
+}
+.settings-card-icon {
+  width: 36px; height: 36px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.settings-card-body { padding: 24px; }
+.settings-card-title { font-size: 14px; font-weight: 700; color: var(--text); }
+.settings-card-sub { font-size: 12px; color: var(--text4); margin-top: 2px; }
+
+/* Profile read-only display */
+.profile-avatar-row { display: flex; align-items: center; gap: 20px; margin-bottom: 24px; }
+.profile-avatar-big {
+  width: 64px; height: 64px; border-radius: 50%;
+  background: var(--primary);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 24px; font-weight: 800; color: #fff;
+  box-shadow: 0 4px 14px rgba(37,99,235,.3);
+  flex-shrink: 0;
+}
+.profile-avatar-name { font-size: 18px; font-weight: 700; color: var(--text); }
+.profile-avatar-handle { font-size: 13px; color: var(--text4); margin-top: 3px; }
+.profile-avatar-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11px; font-weight: 600; padding: 3px 10px;
+  border-radius: 20px; margin-top: 7px;
+}
+.badge-manager { background: #f5f3ff; color: #5b21b6; border: 1px solid #ddd6fe; }
+.badge-member  { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+
+.profile-info-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 14px;
+}
+.profile-info-box {
+  background: #f8fafd; border: 1px solid var(--border);
+  border-radius: 10px; padding: 14px 16px;
+}
+.profile-info-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--text4); margin-bottom: 5px; }
+.profile-info-val { font-size: 14px; font-weight: 600; color: var(--text); }
+.profile-info-hint { font-size: 11px; color: var(--text4); margin-top: 3px; }
+
+.profile-locked-note {
+  display: flex; align-items: center; gap: 8px;
+  background: #f1f5f9; border: 1px solid var(--border2);
+  border-radius: 9px; padding: 12px 16px;
+  margin-top: 20px; font-size: 12.5px; color: var(--text3);
+}
+
+/* Password form */
+.sfield { margin-bottom: 18px; }
+.sfield label { display: block; font-size: 12.5px; font-weight: 600; color: var(--text2); margin-bottom: 6px; }
+.sfield input {
+  width: 100%; padding: 10px 14px;
+  border: 1.5px solid var(--border2); border-radius: 9px;
+  font-size: 13.5px; font-family: inherit; color: var(--text);
+  background: #fafbfd; transition: border-color .18s, box-shadow .18s;
+  outline: none;
+}
+.sfield input:focus { border-color: var(--primary); background: #fff; box-shadow: 0 0 0 3px rgba(37,99,235,.1); }
+.sfield input::placeholder { color: #b0bac7; }
+.sfield-hint { font-size: 11px; color: var(--text4); margin-top: 5px; }
+
+.pw-strength { display: flex; gap: 4px; margin-top: 8px; }
+.pw-bar { flex: 1; height: 3px; border-radius: 3px; background: #e2e8f0; transition: background .2s; }
+
+.settings-save-row { display: flex; align-items: center; gap: 12px; padding-top: 8px; }
+
+/* About */
+.info-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #f0f4f8; }
+.info-row:last-child { border-bottom: none; }
+.info-row-label { font-size: 12.5px; color: var(--text3); font-weight: 500; }
+.info-row-val { font-size: 13px; font-weight: 600; color: var(--text); }
+
+.howto-step { display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid #f0f4f8; }
+.howto-step:first-child { padding-top: 0; }
+.howto-num { width: 26px; height: 26px; border-radius: 50%; background: #eff6ff; color: var(--primary); font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.howto-title { font-size: 13.5px; font-weight: 700; color: var(--text); margin-bottom: 3px; }
+.howto-text { font-size: 12.5px; color: var(--text3); line-height: 1.6; }
+@media (max-width: 768px) {
+  .settings-layout { grid-template-columns: 1fr; }
+  .settings-nav { flex-direction: row; flex-wrap: wrap; gap: 4px; margin-bottom: 16px; }
+  .settings-nav-section { display: none; }
+  .profile-info-grid { grid-template-columns: 1fr; }
+}
+</style>
+
+<div class="settings-layout">
+  <!-- Right panels -->
+  <div>
+
+    <!-- ── Profile: read-only ── -->
+    <div class="settings-panel active" id="panel-profile">
+      <div class="settings-card">
+        <div class="settings-card-head">
+          <div class="settings-card-icon" style="background:#eff6ff;color:#2563eb">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          </div>
+          <div>
+            <div class="settings-card-title">Profile</div>
+            <div class="settings-card-sub">Your account information</div>
+          </div>
+        </div>
+        <div class="settings-card-body">
+          <div class="profile-avatar-row">
+            <div class="profile-avatar-big">{{ (current_display or current_username or 'U')[0]|upper }}</div>
+            <div>
+              <div class="profile-avatar-name">{{ current_display or current_username }}</div>
+              <div class="profile-avatar-handle">@{{ current_username }}</div>
+              <span class="profile-avatar-badge {% if role == 'manager' %}badge-manager{% else %}badge-member{% endif %}">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                  {% if role == 'manager' %}
+                  <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+                  {% else %}
+                  <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/>
+                  {% endif %}
+                </svg>
+                {{ role|capitalize }}
+              </span>
+            </div>
+          </div>
+
+          <div class="profile-info-grid">
+            <div class="profile-info-box">
+              <div class="profile-info-label">Display Name</div>
+              <div class="profile-info-val">{{ current_display or '—' }}</div>
+              <div class="profile-info-hint">Shown across the app</div>
+            </div>
+            <div class="profile-info-box">
+              <div class="profile-info-label">Username / Login ID</div>
+              <div class="profile-info-val">{{ current_username }}</div>
+              <div class="profile-info-hint">Used to sign in</div>
+            </div>
+            <div class="profile-info-box">
+              <div class="profile-info-label">Role</div>
+              <div class="profile-info-val">{{ role|capitalize }}</div>
+              <div class="profile-info-hint">Set by workspace admin</div>
+            </div>
+            <div class="profile-info-box">
+              <div class="profile-info-label">Password</div>
+              <div class="profile-info-val">••••••••</div>
+              <div class="profile-info-hint"><a href="#" onclick="goToPasswordForm();return false;" style="color:var(--primary);font-weight:600;font-size:11px;">Change password →</a></div>
+            </div>
+          </div>
+
+          <div class="profile-locked-note">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;color:#64748b"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+            Profile details (name, username, role) are managed by your workspace admin. To change them, contact your manager.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Change password (opens as a dialog, no scrolling) ── -->
+    <div class="modal-backdrop" id="pw-modal" onclick="if(event.target===this)closeModal('pw-modal')">
+    <div class="modal pw-modal" id="panel-security">
+      <div class="settings-card">
+        <div class="settings-card-head">
+          <div class="settings-card-icon" style="background:#fef2f2;color:#dc2626">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+          </div>
+          <div>
+            <div class="settings-card-title">Change Password</div>
+            <div class="settings-card-sub">Update your password to keep your account secure</div>
+          </div>
+          <button type="button" class="modal-close" onclick="closeModal('pw-modal')" style="margin-left:auto" title="Close">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div class="settings-card-body">
+          <div id="pw-modal-msg" class="pw-modal-msg" style="display:none"></div>
+          <form method="post" action="{{ url_for('change_password') }}" id="pw-form" onsubmit="return checkPwForm(this)">
+            <input type="hidden" name="next" value="settings">
+            <!-- Always pass current values so backend doesn't change name/username -->
+            <input type="hidden" name="new_username" value="{{ current_username }}" autocomplete="off">
+            <input type="hidden" name="new_display_name" value="{{ current_display }}">
+
+            <div class="sfield">
+              <label for="current_password_s">Current Password <span style="color:var(--danger)">*</span></label>
+              <input id="current_password_s" type="password" name="current_password" placeholder="Enter your current password" required autocomplete="current-password">
+            </div>
+            <div class="sfield">
+              <label for="new_password_s">New Password <span style="color:var(--danger)">*</span></label>
+              <input id="new_password_s" type="password" name="new_password" placeholder="Min 6 chars · uppercase · number · special" required autocomplete="new-password" oninput="updateStrength(this.value)">
+              <div class="pw-strength" id="pw-strength">
+                <div class="pw-bar" id="pb1"></div>
+                <div class="pw-bar" id="pb2"></div>
+                <div class="pw-bar" id="pb3"></div>
+                <div class="pw-bar" id="pb4"></div>
+              </div>
+              <div class="sfield-hint" id="pw-hint">Min 6 characters · 1 uppercase · 1 lowercase · 1 number · 1 special character</div>
+            </div>
+            <div class="sfield">
+              <label for="confirm_password_s">Confirm New Password <span style="color:var(--danger)">*</span></label>
+              <input id="confirm_password_s" type="password" name="confirm_password" placeholder="Repeat new password" required autocomplete="new-password">
+            </div>
+            <div class="settings-save-row">
+              <button type="submit" class="btn btn-primary">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+                Update Password
+              </button>
+              <button type="button" class="btn btn-secondary" onclick="closeModal('pw-modal')">Cancel</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div></div>
+
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='pw-toggle.js') }}"></script>
+<script>
+function goToPasswordForm() {
+  openModal('pw-modal');
+  var f = document.getElementById('current_password_s');
+  if (f) setTimeout(function(){ f.focus(); }, 80);
+}
+
+function checkPwForm(f) {
+  var np = f.new_password.value, cf = f.confirm_password.value;
+  var hint = document.getElementById('pw-hint');
+  var msg = '';
+  if (np === f.current_password.value) msg = 'New password must be different from your current password.';
+  else if (np !== cf) msg = 'New passwords do not match.';
+  else if (np.length < 6 || !/[A-Z]/.test(np) || !/[a-z]/.test(np) || !/[0-9]/.test(np) || !/[^A-Za-z0-9]/.test(np))
+    msg = 'Password needs 6+ characters with an uppercase letter, a lowercase letter, a number and a special character.';
+  if (msg) { hint.textContent = msg; hint.style.color = '#b91c1c'; return false; }
+  return true;
+}
+
+// Password strength indicator
+var colors = ['#ef4444','#f97316','#eab308','#22c55e'];
+var labels = ['Weak','Fair','Good','Strong'];
+function updateStrength(val) {
+  var score = 0;
+  if (val.length >= 6) score++;
+  if (/[A-Z]/.test(val)) score++;
+  if (/[0-9]/.test(val)) score++;
+  if (/[^A-Za-z0-9]/.test(val)) score++;
+  for (var i = 1; i <= 4; i++) {
+    var bar = document.getElementById('pb' + i);
+    bar.style.background = i <= score ? colors[score - 1] : '#e2e8f0';
+  }
+  if (val.length > 0) {
+    document.getElementById('pw-hint').textContent = labels[score - 1] || 'Too weak';
+    document.getElementById('pw-hint').style.color = score >= 3 ? '#15803d' : (score === 2 ? '#a16207' : '#dc2626');
+  }
+}
+
+// If flashed message relates to security, open that panel
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% if messages %}
+  {% for cat, msg in messages %}
+  {% if cat == 'error' and 'password' in msg|lower %}
+  (function(){ var m = document.getElementById('pw-modal-msg'); m.textContent = {{ msg|tojson }}; m.style.display = 'block'; })();
+  setTimeout(goToPasswordForm, 200);
+  {% endif %}
+  {% endfor %}
+{% endif %}
+{% endwith %}
+</script>
+{% endblock %}

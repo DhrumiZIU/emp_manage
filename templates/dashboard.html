@@ -1,0 +1,497 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · ZIU AI{% endblock %}
+{% block topbar_title %}Dashboard{% endblock %}
+{% block topbar_sub %}
+  {% if is_manager %}Team Board · Today{% else %}My Tasks · Today{% endif %}
+{% endblock %}
+
+{% block topbar_actions %}
+<div style="display:flex;align-items:center;gap:8px;">
+  {% if is_manager %}
+  <a href="?view=all"   class="btn btn-ghost btn-sm {% if current_view=='all'   %}btn-active{% endif %}">All Tasks</a>
+  <a href="?view=today" class="btn btn-ghost btn-sm {% if current_view=='today' %}btn-active{% endif %}">Today</a>
+  {% endif %}
+  <button class="btn btn-primary btn-sm" onclick="openModal('add-task-modal')">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    Add Task
+  </button>
+</div>
+{% endblock %}
+
+{% block content %}
+
+<!-- Board summary -->
+<div class="board-summary">
+  {% for col in status_cols %}
+  <div class="board-summary-chip board-chip-{{ col|lower|replace(' ','-') }}" data-status="{{ col }}">
+    <span class="board-summary-count">{{ by_status[col]|length }}</span>
+    <span class="board-summary-label">{{ col }}</span>
+  </div>
+  {% endfor %}
+  <div class="board-summary-chip" style="margin-left:auto;background:var(--surface);border:1px solid var(--border);">
+    <span class="board-summary-count" style="color:var(--text2);" data-total="1">{{ by_status.values()|map('list')|map('length')|sum }}</span>
+    <span class="board-summary-label" style="color:var(--text3);">Total</span>
+  </div>
+</div>
+
+<!-- Kanban Board -->
+<div class="kanban-board" id="kanban-board">
+  {% for col in status_cols %}
+  {% set tasks = by_status[col] %}
+  {% set col_key = col|lower|replace(' ','-') %}
+  <div class="kanban-col" data-status="{{ col }}">
+
+    <div class="kanban-col-header kanban-col-header-{{ col_key }}">
+      <div class="kanban-col-status-dot dot-{{ col_key }}"></div>
+      <span class="kanban-col-name">{{ col }}</span>
+      <span class="kanban-col-count">{{ tasks|length }}</span>
+    </div>
+
+    <ul class="task-list" data-status="{{ col }}">
+      {% for task in tasks %}
+      {% set p = task.priority or 'Medium' %}
+      {% set projs = member_projects.get(task.team_member, []) %}
+      <li class="task-card {% if is_manager or task.team_member == current_user_name %}draggable{% endif %}"
+          id="task-{{ task.id }}"
+          data-id="{{ task.id }}"
+          data-member="{{ task.team_member }}"
+          data-status="{{ task.status }}"
+          data-priority="{{ p }}">
+
+        <div class="task-card-inner">
+
+          <!-- Top row -->
+          <div class="task-card-top">
+            <div class="task-card-type type-task">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>
+              </svg>
+            </div>
+            <span class="task-card-id">ZIU-{{ task.id }}</span>
+            <div class="task-card-actions-top">
+              {% if is_manager or can_edit_task(task.team_member) %}
+              <a href="{{ url_for('edit_task', task_id=task.id) }}" class="btn btn-ghost btn-xs">Edit</a>
+              {% if is_manager %}
+              <button class="btn btn-danger btn-xs" onclick="deleteTask({{ task.id }})">Del</button>
+              {% endif %}
+              {% endif %}
+            </div>
+          </div>
+
+          <!-- Title -->
+          <div class="task-card-title" onclick="openTaskDetail({{ task | tojson | forceescape }})" style="cursor:pointer;">{{ task.task }}</div>
+
+          <!-- Footer -->
+          <div class="task-card-footer">
+            {% if task.team_member %}
+            {% if is_manager %}
+            <!-- Reassign chip — click opens popover -->
+            <div class="member-chip manager-reassign" id="chip-{{ task.id }}"
+                 onclick="toggleReassign({{ task.id }}, event)">
+              <div class="member-chip-avatar">{{ task.team_member[0]|upper }}</div>
+              <span class="member-chip-name">{{ task.team_member.split(' ')[0] }} {{ task.team_member.split(' ')[1] if task.team_member.split(' ')|length > 1 else '' }}</span>
+              <svg class="member-chip-arrow" width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
+            </div>
+            {% else %}
+            <div class="member-chip">
+              <div class="member-chip-avatar">{{ task.team_member[0]|upper }}</div>
+              <span class="member-chip-name">{{ task.team_member }}</span>
+            </div>
+            {% endif %}
+            {% endif %}
+            {% if projs %}
+            <span class="task-card-project" title="{{ projs|join(', ') }}">{{ projs[0]|truncate(16, True, '…') }}</span>
+            {% endif %}
+            <span class="badge badge-{{ p|lower }}" style="margin-left:auto;">{{ p }}</span>
+          </div>
+
+        </div>
+      </li>
+      {% endfor %}
+
+      {% if not tasks %}
+      <li class="kanban-empty-col">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="opacity:.35"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 12h6M12 9v6"/></svg>
+        Drop tasks here
+      </li>
+      {% endif %}
+    </ul>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- ── Reassign Popover (single, shared) ── -->
+{% if is_manager %}
+<div class="reassign-popover" id="reassign-popover" style="display:none">
+  <div class="reassign-popover-header">Reassign to</div>
+  <div class="reassign-popover-search">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+    <input type="text" id="reassign-search" placeholder="Search member…" oninput="filterReassign(this.value)">
+  </div>
+  <div class="reassign-popover-list" id="reassign-list">
+    {% for name in all_names %}
+    <div class="reassign-option" data-name="{{ name }}"
+         onclick="doReassign('{{ name }}')">
+      <div class="reassign-option-avatar">{{ name[0]|upper }}</div>
+      <span>{{ name }}</span>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<!-- ── Add Task Modal (all roles) ── -->
+<div class="modal-backdrop" id="add-task-modal">
+  <div class="modal" style="max-width:480px;">
+    <div class="modal-header">
+      <span class="modal-title">New Task</span>
+      <button class="modal-close" onclick="closeModal('add-task-modal')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    {% if is_manager %}
+    <div class="form-group">
+      <label class="form-label">Project <span style="color:var(--text4);font-weight:400;">(optional)</span></label>
+      <select name="project" id="modal-project" onchange="filterMembersByProject(this.value)">
+        <option value="">— All members —</option>
+        {% for proj in dash_projects %}<option value="{{ proj.id }}" data-members="{{ proj.members | tojson | forceescape }}">{{ proj.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Assign to <span style="color:#e53e3e">*</span></label>
+      <select name="member" id="modal-member">
+        <option value="">— Select member —</option>
+        {% for m in drawer_members %}<option value="{{ m }}">{{ m }}</option>{% endfor %}
+      </select>
+    </div>
+    {% else %}
+    <div class="form-group" style="background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:9px 12px;font-size:13px;color:var(--text3);">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:5px;vertical-align:middle;"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      Task will be assigned to <strong>{{ current_user_name }}</strong>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Project <span style="color:var(--text4);font-weight:400;">(optional)</span></label>
+      <select name="project" id="modal-project-member">
+        <option value="">— No project —</option>
+        {% for proj in dash_projects %}{% if current_user_name in proj.members %}<option value="{{ proj.id }}">{{ proj.name }}</option>{% endif %}{% endfor %}
+      </select>
+    </div>
+    {% endif %}
+    <div class="form-group">
+      <label class="form-label">Task Title <span style="color:#e53e3e">*</span></label>
+      <input type="text" name="task" id="modal-task" placeholder="Short title for this task…">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Task Description <span style="color:#e53e3e">*</span></label>
+      <textarea name="description" id="modal-description" rows="3" placeholder="Explain what needs to be done in detail…" style="width:100%;resize:vertical;min-height:80px;border:1.5px solid var(--border);border-radius:var(--radius-sm);padding:9px 12px;font-size:13.5px;font-family:inherit;color:var(--text);background:var(--surface);outline:none;line-height:1.65;"></textarea>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Priority</label>
+      <select name="priority" id="modal-priority">
+        {% for p in priorities %}<option value="{{ p }}">{{ p }}</option>{% endfor %}
+      </select>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:4px;">
+      <button class="btn btn-ghost" onclick="closeModal('add-task-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="submitAddTask(this.closest('.modal'))">Add Task</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Task Detail Modal ── -->
+<div class="modal-backdrop" id="task-detail-modal" onclick="if(event.target===this)closeModal('task-detail-modal')">
+  <div class="modal td-modal">
+    <div class="td-topbar">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <div class="td-type-badge">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+          Task
+        </div>
+        <span class="td-id" id="td-task-id"></span>
+      </div>
+      <button class="modal-close" onclick="closeModal('task-detail-modal')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="td-body">
+      <h2 class="td-title" id="td-title"></h2>
+      <div class="td-meta-chips">
+        <div class="td-chip td-chip-assignee">
+          <div class="td-av" id="td-av"></div>
+          <span id="td-member"></span>
+        </div>
+        <div class="td-chip-sep"></div>
+        <span class="td-status-pill" id="td-status"></span>
+        <div class="td-chip-sep"></div>
+        <span class="td-pri-pill" id="td-priority"></span>
+        <div class="td-chip-sep"></div>
+        <span class="td-chip td-chip-date">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span id="td-date"></span>
+        </span>
+        <span class="td-chip td-chip-hours" id="td-hours-chip" style="display:none">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span id="td-hours"></span>
+        </span>
+        <span class="td-proj-pill" id="td-projects" style="display:none"></span>
+      </div>
+      <div class="td-section">
+        <div class="td-section-label">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          Description
+        </div>
+        <div class="td-desc-text" id="td-desc-text"></div>
+      </div>
+      <div class="td-section td-dod-section" id="td-dll-wrap" style="display:none">
+        <div class="td-section-label" style="color:#15803d;">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+          Definition of Done
+        </div>
+        <div class="td-dll-box" id="td-dll"></div>
+      </div>
+      <div class="td-footer" id="td-edit-btn-wrap">
+        <a id="td-edit-link" href="#" class="btn btn-primary" style="font-size:13px;padding:8px 20px;">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+          Edit Task
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+.td-modal { max-width:600px; padding:0; overflow:hidden; }
+.td-topbar { display:flex; align-items:center; justify-content:space-between; padding:12px 18px 11px; border-bottom:1px solid var(--border); background:var(--surface2); }
+.td-type-badge { display:inline-flex; align-items:center; gap:4px; background:#eff6ff; color:#2563eb; border:1px solid #bfdbfe; font-size:10.5px; font-weight:700; padding:3px 8px; border-radius:5px; }
+.td-id { font-size:11.5px; color:var(--text4); font-family:monospace; font-weight:600; }
+.td-body { padding:22px 24px 0; display:flex; flex-direction:column; gap:18px; max-height:calc(100vh - 160px); overflow-y:auto; }
+.td-title { font-size:18px; font-weight:700; color:var(--text); line-height:1.4; margin:0; }
+.td-meta-chips { display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding-bottom:14px; border-bottom:1px solid var(--border); }
+.td-chip { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:600; color:var(--text2); }
+.td-chip-assignee { background:var(--surface2); border:1px solid var(--border); padding:3px 8px 3px 4px; border-radius:20px; }
+.td-chip-date, .td-chip-hours { background:var(--surface2); border:1px solid var(--border); padding:3px 9px; border-radius:20px; color:var(--text3); font-size:12px; }
+.td-chip-sep { width:1px; height:16px; background:var(--border); flex-shrink:0; }
+.td-av { width:22px; height:22px; border-radius:50%; background:var(--primary); color:#fff; font-size:10px; font-weight:800; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.td-status-pill, .td-pri-pill { display:inline-flex; align-items:center; font-size:11.5px; font-weight:700; padding:3px 10px; border-radius:20px; }
+.td-proj-pill { display:inline-flex; align-items:center; font-size:11.5px; font-weight:700; padding:3px 10px; border-radius:20px; background:#f3e8ff; color:#7c3aed; border:1px solid #ddd6fe; }
+.td-section { display:flex; flex-direction:column; gap:8px; }
+.td-section-label { display:flex; align-items:center; gap:5px; font-size:11px; font-weight:700; color:var(--text4); text-transform:uppercase; letter-spacing:.5px; }
+.td-desc-text { font-size:14px; color:var(--text2); line-height:1.75; white-space:pre-wrap; }
+.td-no-desc { color:var(--text4); font-style:italic; }
+.td-dod-section .td-section-label { color:#15803d; }
+.td-dll-box { font-size:13.5px; color:#166534; line-height:1.65; white-space:pre-wrap; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:11px 14px; }
+.td-footer { display:flex; justify-content:flex-end; padding:14px 0 20px; border-top:1px solid var(--border); margin-top:4px; }
+@media (max-width:560px) { .td-modal { max-width:100%; } .td-body { padding:16px 16px 0; } }
+</style>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+<script>
+  initKanban({{ 'true' if is_manager else 'false' }}, {{ current_user_name | tojson }});
+
+  /* ── Project filter for Add Task modal ── */
+  var _allDrawerMembers = {{ drawer_members | tojson }};
+  window.filterMembersByProject = function(projectId) {
+    var sel = document.getElementById('modal-member');
+    var projSel = document.getElementById('modal-project');
+    var opts = sel.options;
+    // Clear and rebuild
+    while (sel.options.length > 1) sel.remove(1);
+    var members = _allDrawerMembers;
+    if (projectId) {
+      var opt = projSel.querySelector('option[value="' + projectId + '"]');
+      if (opt) {
+        try { members = JSON.parse(opt.dataset.members); } catch(e) {}
+      }
+    }
+    members.forEach(function(m) {
+      var o = document.createElement('option');
+      o.value = m; o.textContent = m;
+      sel.appendChild(o);
+    });
+    sel.value = '';
+  };
+
+  /* ── Reassign popover ── */
+  var _reassignTaskId = null;
+
+  window.toggleReassign = function(taskId, evt) {
+    evt.stopPropagation();
+    var pop  = document.getElementById('reassign-popover');
+    var chip = document.getElementById('chip-' + taskId);
+    if (!chip || !pop) return;
+
+    // If already open for this task, close it
+    if (_reassignTaskId === taskId && pop.style.display !== 'none') {
+      pop.style.display = 'none';
+      _reassignTaskId = null;
+      return;
+    }
+
+    _reassignTaskId = taskId;
+
+    // Mark active option
+    var currentMember = chip.querySelector('.member-chip-name').textContent.trim();
+    document.querySelectorAll('#reassign-list .reassign-option').forEach(function(o) {
+      o.classList.toggle('active', o.dataset.name.startsWith(currentMember.split(' ')[0]));
+    });
+
+    // Clear search
+    var si = document.getElementById('reassign-search');
+    if (si) { si.value = ''; filterReassign(''); }
+
+    // Position below the chip
+    var rect = chip.getBoundingClientRect();
+    pop.style.display = '';
+    pop.style.top  = (rect.bottom + window.scrollY + 6) + 'px';
+    pop.style.left = rect.left + 'px';
+
+    // Focus search
+    setTimeout(function() { if (si) si.focus(); }, 50);
+  };
+
+  window.filterReassign = function(q) {
+    q = q.toLowerCase();
+    document.querySelectorAll('#reassign-list .reassign-option').forEach(function(o) {
+      o.style.display = o.dataset.name.toLowerCase().includes(q) ? '' : 'none';
+    });
+  };
+
+  window.doReassign = function(newMember) {
+    var taskId = _reassignTaskId;
+    if (!taskId) return;
+    var pop  = document.getElementById('reassign-popover');
+    var chip = document.getElementById('chip-' + taskId);
+    if (pop)  pop.style.display = 'none';
+    _reassignTaskId = null;
+
+    fetch('/api/task/move', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task_id: taskId, new_member: newMember })
+    }).then(function(r) { return r.json(); }).then(function(d) {
+      if (d.ok) {
+        // Update chip name + avatar
+        if (chip) {
+          chip.querySelector('.member-chip-avatar').textContent = newMember[0].toUpperCase();
+          chip.querySelector('.member-chip-name').textContent   = newMember;
+        }
+        var card = chip ? chip.closest('.task-card') : null;
+        if (card) card.dataset.member = newMember;
+        showToast('Reassigned to ' + newMember, 'success');
+      } else {
+        showToast(d.error || 'Reassign failed', 'error');
+      }
+    }).catch(function() { showToast('Network error', 'error'); });
+  };
+
+  // Close popover on outside click
+  document.addEventListener('click', function(e) {
+    var pop = document.getElementById('reassign-popover');
+    if (pop && !pop.contains(e.target) && !e.target.closest('.manager-reassign')) {
+      pop.style.display = 'none';
+      _reassignTaskId = null;
+    }
+  });
+
+  // Task detail modal
+  var _memberProjects = {{ member_projects | tojson }};
+  window.openTaskDetail = function(task) {
+    document.getElementById('td-task-id').textContent = 'ZIU-' + task.id;
+    document.getElementById('td-title').textContent = task.task || '';
+
+    // Assignee
+    var member = task.team_member || '';
+    document.getElementById('td-member').textContent = member;
+    document.getElementById('td-av').textContent = member ? member[0].toUpperCase() : '?';
+
+    // Status pill color
+    var statusEl = document.getElementById('td-status');
+    statusEl.textContent = task.status || '';
+    var s = (task.status || '').toLowerCase().replace(/\s+/g,'-');
+    if (s === 'done' || s === 'completed') statusEl.style.cssText = 'background:#dcfce7;color:#15803d;border:1px solid #86efac;display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:20px;width:fit-content;';
+    else if (s === 'in-progress') statusEl.style.cssText = 'background:#dbeafe;color:#1d4ed8;border:1px solid #93c5fd;display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:20px;width:fit-content;';
+    else if (s === 'blocked') statusEl.style.cssText = 'background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:20px;width:fit-content;';
+    else statusEl.style.cssText = 'background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:20px;width:fit-content;';
+
+    // Priority pill color
+    var priEl = document.getElementById('td-priority');
+    priEl.textContent = task.priority || '';
+    var p = (task.priority || '').toLowerCase();
+    if (p === 'high') priEl.style.cssText = 'background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:20px;width:fit-content;';
+    else if (p === 'low') priEl.style.cssText = 'background:#dcfce7;color:#15803d;border:1px solid #86efac;display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:20px;width:fit-content;';
+    else priEl.style.cssText = 'background:#fef3c7;color:#92400e;border:1px solid #fde68a;display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:20px;width:fit-content;';
+
+    // Date — parse robustly (handles ISO and HTTP date formats from Flask)
+    var dateVal = task.date ? String(task.date) : '';
+    var d = new Date(dateVal);
+    if (!isNaN(d.getTime())) {
+      var months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+      dateVal = months[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear();
+    }
+    document.getElementById('td-date').textContent = dateVal;
+
+    // Description
+    var desc = task.description || '';
+    var descText = document.getElementById('td-desc-text');
+    if (desc) {
+      descText.textContent = desc;
+      descText.className = 'td-desc-text';
+    } else {
+      descText.textContent = 'No description added yet.';
+      descText.className = 'td-desc-text td-no-desc';
+    }
+
+    // Hours
+    var hrs = task.est_hours;
+    var hrsChip = document.getElementById('td-hours-chip');
+    if (hrs) {
+      document.getElementById('td-hours').textContent = hrs + ' hr' + (parseFloat(hrs) !== 1 ? 's' : '');
+      if (hrsChip) hrsChip.style.display = '';
+    } else {
+      if (hrsChip) hrsChip.style.display = 'none';
+    }
+
+    // Projects
+    var projs = _memberProjects[task.team_member] || [];
+    var projEl = document.getElementById('td-projects');
+    if (projs.length && projEl) {
+      projEl.textContent = projs.join(', ');
+      projEl.style.display = '';
+    } else if (projEl) {
+      projEl.style.display = 'none';
+    }
+
+    // Definition of Done
+    var dll = task.done_looks_like || '';
+    var dllWrap = document.getElementById('td-dll-wrap');
+    if (dll) {
+      document.getElementById('td-dll').textContent = dll;
+      dllWrap.style.display = '';
+    } else {
+      dllWrap.style.display = 'none';
+    }
+
+    document.getElementById('td-edit-link').href = '/task/edit/' + task.id;
+    openModal('task-detail-modal');
+  };
+
+  // Scroll to task from task-history link (#task-{id})
+  (function() {
+    var hash = window.location.hash;
+    if (hash && hash.startsWith('#task-')) {
+      var el = document.querySelector(hash);
+      if (el) {
+        setTimeout(function() {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.style.outline = '2.5px solid var(--primary)';
+          el.style.borderRadius = '10px';
+          setTimeout(function() { el.style.outline = ''; }, 2500);
+        }, 400);
+      }
+    }
+  })();
+</script>
+{% endblock %}
